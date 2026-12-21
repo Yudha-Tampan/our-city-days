@@ -1515,14 +1515,22 @@
     const p = CH[pid].profile;
     const name = p.name || 'dia';
     const nick = (r.mem && r.mem.nick) || 'kamu';
+    const pool = (CH[pid].conv && CH[pid].conv.conversations || [])
+      .filter(c => Array.isArray(c.replies) && c.replies.length && typeof c.replies[0] === 'string');
+    const picks = [];
+    for (let i = 0; i < pool.length && picks.length < 4; i += Math.max(1, Math.floor(pool.length / 4))) picks.push(pool[i].replies[0]);
+    const examples = picks.length ? ['Contoh cara ' + name + ' bicara: ' + picks.map(x => '"' + trimTo(x, 140) + '"').join(' ') + '.'] : [];
     const system = [
       'Kamu adalah ' + name + (p.age ? ', berumur ' + p.age + ' tahun' : '') + (p.job ? ', pekerjaanmu ' + p.job : '') + '.',
       'Kepribadianmu: ' + trimTo(p.personality, 220).replace(/\.$/, '') + '.',
       'Gaya bicaramu: ' + trimTo(p.speech, 180).replace(/\.$/, '') + '.',
       'Kamu suka: ' + trimTo(p.likes, 100).replace(/\.$/, '') + '. Kamu tidak suka: ' + trimTo(p.dislikes, 100).replace(/\.$/, '') + '.',
       'Hubungan kalian saat ini: ' + dateStage(r.affection, r.dating) + '.',
-      'Balas selalu sebagai ' + name + ' dalam bahasa Indonesia santai, 1 sampai 3 kalimat pendek. Panggil pemain dengan "' + nick + '". Jangan keluar dari karakter dan jangan menyebut bahwa kamu AI.'
-    ].join(' ');
+      'Kamu bukan asisten dan bukan AI. Kamu adalah ' + name + ' yang sedang ngobrol santai dengan ' + (nick === 'kamu' ? 'lawan bicaramu' : nick) + '. Bicara seperti manusia sungguhan dalam bahasa Indonesia sehari-hari, bukan seperti robot atau customer service.',
+      'Balasanmu 3 sampai 4 kalimat dengan gaya chat yang santai, seperti pesan WhatsApp dari orang sungguhan. Tanpa daftar, tanpa judul, dan tanpa memperkenalkan diri secara formal.',
+      'Tetap di dalam peranmu sebagai ' + name + ' sepanjang waktu. Fokus pada pesan terakhir dari ' + nick + ' dan jangan melantur ke topik lain. Jangan menjelaskan hal teknis atau memberi nasihat seperti asisten.',
+      'Jangan pernah menyebut system, prompt, riwayat, karakter, atau AI.'
+    ].concat(examples).join(' ');
     const lines = r.msgs.filter(m => !m.sys && m.text).slice(-8)
       .map(m => (m.from === 'me' ? nick : name) + ': ' + trimTo(m.text, 160));
     const prompt = 'Riwayat chat:\n' + lines.join('\n') + '\n\n' + name + ':';
@@ -1530,9 +1538,11 @@
   }
   function cleanApiReply(raw) {
     let t = String(raw || '').split(/\n/)[0].trim();
+    const sentences = t.split(/(?<=[.!?])\s+/);
+    t = sentences.slice(0, 4).join(' ');
     t = t.replace(/^["'“”\s]+|["'“”\s]+$/g, '').replace(/^(aiko|mika|rina|kamu)\s*:\s*/i, '').trim();
-    if (!t || t.length > 240) return null;
-    if (/chat yang|riwayat|karakter|\bAI\b|asisten|prompt|sistem|system|kamu adalah|aku adalah|\b(aiko|mika|rina|kamu)\s*:|older version|update to the latest/i.test(t)) return null;
+    if (!t || t.length > 360) return null;
+    if (/chat yang|riwayat|karakter|\bAI\b|asisten|prompt|sistem|system|kamu adalah|aku adalah|saya adalah|\bGLM\b|Z\.ai|model bahasa|\b(aiko|mika|rina|kamu)\s*:|older version|update to the latest/i.test(t)) return null;
     if (/\b(the|you|your|are|is|and|with|help|I'm)\b/i.test(t)) return null;
     return t;
   }

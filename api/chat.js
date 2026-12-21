@@ -6,7 +6,7 @@ module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ result: '' });
   const body = typeof req.body === 'string' ? safeParse(req.body) : (req.body || {});
   const prompt = String(body.prompt || '').slice(0, 1200);
-  const system = String(body.system || '').slice(0, 900);
+  const system = String(body.system || '').slice(0, 1500);
   if (!prompt) return res.status(400).json({ result: '' });
   try {
     const url = API + '?prompt=' + encodeURIComponent(prompt) + '&system=' + encodeURIComponent(system) + '&temperature=0.7';

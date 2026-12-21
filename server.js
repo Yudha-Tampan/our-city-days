@@ -39,7 +39,7 @@ async function chatProxy(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { result: '' });
   const body = await readBody(req);
   const prompt = String(body.prompt || '').slice(0, 1200);
-  const system = String(body.system || '').slice(0, 900);
+  const system = String(body.system || '').slice(0, 1500);
   if (!prompt) return sendJson(res, 400, { result: '' });
   try {
     const url = API + '?prompt=' + encodeURIComponent(prompt) + '&system=' + encodeURIComponent(system) + '&temperature=0.7';
