@@ -72,3 +72,9 @@
 ## Diubah
 - Perempuan tetap memakai dua frame jalan yang bergantian, seperti sebelumnya, sekarang lewat peta frame yang sama dengan laki-laki.
 - Kecepatan animasi jalan: 8 frame per detik.
+
+# Our City Days — v75
+
+## Diperbaiki
+- Animasi lompat, jatuh, dan mendarat untuk karakter laki-laki sebelumnya terpotong di bagian atas saat puncak lompatan (kepala dan tangan keluar dari kanvas sprite), sehingga karakter terlihat hilang. Frame udara kini dibuat ulang dari video jump cycle baru dengan kanvas yang lebih tinggi.
+- Ukuran karakter saat di udara disesuaikan (faktor 1.231) agar sama dengan ukuran saat berjalan.

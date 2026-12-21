@@ -159,11 +159,15 @@
   }
   // Animasi khusus laki-laki. byVy: frame dipilih dari kecepatan vertikal agar pas dengan fisika lompat.
   const rng = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
+  // Frame udara (lompat/jatuh/mendarat) dibuat dari video jump cycle: kanvasnya lebih tinggi agar
+  // kepala saat lompat tidak terpotong, jadi tubuhnya lebih kecil di kanvas. Faktor 1.231 mengembalikan
+  // tinggi karakter di layar agar sama dengan sprite jalan (tubuh 431px dari kanvas 450px).
+  const BOY_AIR_S = 1.045 / 3 * 1.231;
   const ANIM_BOY = {
     run:  { frames: rng('b_run', BOY_RUN_N), fps: 22, s: 1.045 / 3, bob: 0 },
-    jump: { frames: rng('b_jump', BOY_AIR.jump), fps: 1, s: 1.045 / 3, byVy: 'up' },
-    fall: { frames: rng('b_fall', BOY_AIR.fall), fps: 1, s: 1.045 / 3, byVy: 'down' },
-    land: { frames: rng('b_land', BOY_AIR.land), fps: 28, s: 1.045 / 3, once: true }
+    jump: { frames: rng('b_jump', BOY_AIR.jump), fps: 1, s: BOY_AIR_S, byVy: 'up' },
+    fall: { frames: rng('b_fall', BOY_AIR.fall), fps: 1, s: BOY_AIR_S, byVy: 'down' },
+    land: { frames: rng('b_land', BOY_AIR.land), fps: 28, s: BOY_AIR_S, once: true }
   };
   const animOf = st => (charSel === 'boy' && ANIM_BOY[st]) || ANIM[st] || ANIM.idle;
   function frameIdx(A) {
