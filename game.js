@@ -27,6 +27,7 @@
   const SAVE_KEY = 'ourCityDays.v3';
 
   const FOOD_GAIN = 30, DRINK_GAIN = 35;
+  const HP_DRAIN = 0.6, HP_REGEN = 0.35, HP_MIN = 10, HP_SLEEP_GAIN = 40;
   const FOOD_DECAY = 100 / 600, DRINK_DECAY = 100 / 480;
   const LEMAS_AT = 20;
   const ZONES = [['Jalan Utama', 0], ['Minimarket', 0.10 * W], ['Depan Apartemen', 0.31 * W],
@@ -217,7 +218,8 @@
   let inRoom = false, sleeping = false, sleepReady = false, sleepT = 0;
   let phoneOpen = false, phonePage = 'home', phoneTimer = 0;
   const G = { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, inv: {}, cart: {}, owned: {}, day: 1, fsDay: 0, date: null };
-  let wasWeak = false;
+  let wasWeak = false, hpWarned = false;
+  let rainLvl = 0, cloudLvl = 0;
   const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
               landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false };
   const NPC = NpcLife.createNpc(NpcLife.NPC_DEFS[0], W, time, G.day);
@@ -227,6 +229,8 @@
   const petals = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 20 + Math.random() * 30 }));
 
   const indoor = () => inStore || inRoom;
+  const OUTDOOR_PICS = ['fest', 'fpantai', 'beach'];
+  const outdoorScene = () => !indoor() && (!inPic() || OUTDOOR_PICS.includes(picLoc));
   const picGround = () => (picLoc === 'hotel1' ? HOTEL1_GROUND : picLoc === 'hotel2' ? HOTEL2_GROUND : FEST_GROUND);
   const gnd = () => (inRoom ? ROOM_GROUND : inStore ? SGROUND : inPic() ? picGround() : GROUND);
   const worldW = () => (indoor() ? SW : inPic() ? FEST_W : W);
@@ -309,6 +313,7 @@
       G.stage = clamp(G.stage, 0, 2);
       G.food = clamp(typeof G.food === 'number' ? G.food : 100, 0, 100);
       G.drink = clamp(typeof G.drink === 'number' ? G.drink : 100, 0, 100);
+      G.hp = clamp(typeof G.hp === 'number' ? G.hp : 100, 0, 100);
       inStore = !!d.inStore; inRoom = !!d.inRoom && !inStore;
       picLoc = inStore || inRoom ? null : (PIC_NAMES.includes(d.picLoc) ? d.picLoc : (d.inFest ? 'fest' : null));
       G.owned = G.owned || {};
@@ -928,6 +933,7 @@
       $('sleep-ui').hidden = true;
       P.x = rx(0.4); P.vx = 0; P.vy = 0; P.y = ROOM_GROUND - P.h; P.ground = true;
       P.stam = 100;
+      G.hp = clamp(G.hp + HP_SLEEP_GAIN, 0, 100);
       time = 6 * 60 + 30;
       G.day++; rotateFest(false);
       dateMorning();
@@ -1228,16 +1234,35 @@
     if (t >= 900) return 'sore';
     return 'day';
   }
-  function sceneImg(base) {
-    const p = scenePeriod();
-    return IMG[p === 'day' ? base : base + '_' + p] || IMG[base];
+  const SCENE_BLEND = 20;
+  const SCENE_EDGES = [{ at: 360, from: 'malam', to: 'day' }, { at: 900, from: 'day', to: 'sore' }, { at: 1080, from: 'sore', to: 'malam' }];
+  const periodAt = t => (t >= 1080 || t < 360 ? 'malam' : t >= 900 ? 'sore' : 'day');
+  function scenePhase(t) {
+    for (const e of SCENE_EDGES) {
+      const d = ((t - e.at + 720) % 1440 + 1440) % 1440 - 720;
+      if (Math.abs(d) <= SCENE_BLEND) {
+        const x = clamp((d + SCENE_BLEND) / (2 * SCENE_BLEND), 0, 1);
+        return { from: e.from, to: e.to, k: x * x * (3 - 2 * x) };
+      }
+    }
+    const p = periodAt(t);
+    return { from: p, to: p, k: 0 };
   }
-  function nightFactor() {
-    const h = time / 60;
-    if (h >= 19 || h < 5) return 1;
-    if (h >= 17) return (h - 17) / 2;
-    if (h < 7) return (7 - h) / 2;
-    return 0;
+  function sceneFile(base, period) {
+    return IMG[period === 'day' ? base : base + '_' + period] || IMG[base];
+  }
+  function drawSceneImg(base, x, w) {
+    const ph = scenePhase(time);
+    const a = sceneFile(base, ph.from), b = sceneFile(base, ph.to);
+    if (!a && !b) return;
+    if (!a || !b || a === b || ph.k <= 0 || ph.k >= 1) {
+      const src = (ph.k >= 1 && b) || a || b;
+      g.drawImage(src, x, 0, w, H);
+      return;
+    }
+    g.globalAlpha = 1 - ph.k; g.drawImage(a, x, 0, w, H);
+    g.globalAlpha = ph.k; g.drawImage(b, x, 0, w, H);
+    g.globalAlpha = 1;
   }
 
   function newGame() {
@@ -1697,7 +1722,11 @@
   $('btn-menu').addEventListener('click', () => { saveGame(); setScene('title'); });
   $('btn-pause').addEventListener('click', () => setScene('pause'));
   $('btn-bag').addEventListener('click', toggleBag);
-  $('btn-phone').addEventListener('click', () => (phoneOpen ? closePhone() : openPhone()));
+  $('btn-phone').addEventListener('click', () => {
+    if (phoneOpen) return closePhone();
+    if (dlg && scene === 'game') return toast('Selesaikan percakapan dulu sebelum membuka HP.');
+    openPhone();
+  });
   $('quest-card').addEventListener('click', toggleQuest);
   $('app-quest').addEventListener('click', () => showPhonePage('quest'));
   $('app-chat').addEventListener('click', () => showPhonePage('chat'));
@@ -1788,6 +1817,10 @@
     const weak = isWeak();
     if (weak && !wasWeak) toast('Badan terasa lemas. Makan atau minum dulu.');
     wasWeak = weak;
+    if (weak) G.hp = Math.max(HP_MIN, G.hp - HP_DRAIN * dt);
+    else if (G.food >= 50 && G.drink >= 50 && G.hp < 100) G.hp = Math.min(100, G.hp + HP_REGEN * dt);
+    if (G.hp < 30 && !hpWarned) { hpWarned = true; toast('Kondisimu melemah. Segera makan atau minum.'); }
+    if (G.hp >= 50) hpWarned = false;
     if (sleeping) { sleepT += dt; if (sleepT > 2) sleepReady = true; }
     const frozen = shopOpen || fading || sleeping || portalBusy() || elevBusy;
 
@@ -1857,6 +1890,38 @@
     if (autosaveT > 5) { autosaveT = 0; saveGame(); }
   }
 
+  const RAIN = Array.from({ length: 150 }, () => ({ u: Math.random(), y: Math.random() * H, v: 620 + Math.random() * 280, len: 12 + Math.random() * 12 }));
+  function updateWeatherFx(dt) {
+    const kind = NpcLife.weatherAt(G.day, time), out = outdoorScene();
+    const rainT = out && kind === 'hujan' ? 1 : 0;
+    const cloudT = out ? (kind === 'hujan' ? 0.6 : kind === 'berawan' ? 1 : 0) : 0;
+    const ease = Math.min(1, dt * 1.5);
+    rainLvl += (rainT - rainLvl) * ease;
+    cloudLvl += (cloudT - cloudLvl) * ease;
+    if (rainLvl < 0.01) return;
+    for (const d of RAIN) {
+      d.y += d.v * dt;
+      if (d.y > H) { d.y = -d.len - Math.random() * 60; d.u = Math.random(); }
+    }
+  }
+  function drawWeatherFx() {
+    if (cloudLvl > 0.01) {
+      g.fillStyle = 'rgba(70,80,105,' + (0.2 * cloudLvl).toFixed(3) + ')';
+      g.fillRect(cam, 0, VW, H);
+    }
+    if (rainLvl < 0.01) return;
+    g.fillStyle = 'rgba(30,50,100,' + (0.14 * rainLvl).toFixed(3) + ')';
+    g.fillRect(cam, 0, VW, H);
+    g.strokeStyle = 'rgba(215,232,255,' + (0.6 * rainLvl).toFixed(3) + ')';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    for (const d of RAIN) {
+      const x = cam + d.u * VW;
+      g.moveTo(x - d.len * 0.3, d.y - d.len); g.lineTo(x, d.y);
+    }
+    g.stroke();
+  }
+
   function drawImg(key, s, cx, fy, face, bob, lean, breathe, tint) {
     const im = IMG[key];
     if (!im) return;
@@ -1879,8 +1944,7 @@
     g.setTransform(S, 0, 0, S, -cam * S, 0);
 
     if (inPic()) {
-      const fImg = sceneImg(PIC_IMG[picLoc]);
-      if (fImg) g.drawImage(fImg, festLeft(), 0, festWidth(), H);
+      drawSceneImg(PIC_IMG[picLoc], festLeft(), festWidth());
       if (picLoc === 'fest') {
         for (const key of Object.keys(FEST_NPC_X)) {
           drawImg(key === 'female_npc' ? 'fnpc_f' : 'fnpc_m', 1 / 3, fx(FEST_NPC_X[key]), FEST_GROUND, 1, 0, 0, true, '');
@@ -1898,8 +1962,7 @@
       }
     } else {
 
-      const sImg = sceneImg('street');
-      if (sImg) g.drawImage(sImg, 0, 0, W, H);
+      drawSceneImg('street', 0, W);
       const nBob = NPC.moving ? -Math.abs(Math.sin(NPC.anim)) * 3 : 0;
       drawImg('npc', 1 / 3, NPC.x + 22, GROUND, NPC.face, nBob, 0, !NPC.moving, '');
       for (const walker of RAIN_WALKERS) {
@@ -1941,9 +2004,11 @@
       g.fillStyle = 'rgba(255,255,255,.75)';
       for (const p of petals) { g.beginPath(); g.ellipse(p.x % W, p.y, 4, 2.5, p.y / 40, 0, Math.PI * 2); g.fill(); }
     }
+    drawWeatherFx();
   }
 
   const WX_LABEL = { cerah: 'Cerah', berawan: 'Berawan', hujan: 'Hujan' };
+  const WX_TOAST = { cerah: 'Cuaca mulai cerah lagi.', berawan: 'Langit mulai berawan.', hujan: 'Hujan mulai turun. Jangan lupa bawa payung!' };
   const WX_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   const WX_CLOUD = '<path d="M7 17h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.6A3.2 3.2 0 0 0 7 17z"/>';
   const WX_RAIN = '<path d="M9 20l-1 2M13 20l-1 2M17 20l-1 2"/>';
@@ -1959,7 +2024,9 @@
   function updateWeather() {
     const kind = NpcLife.weatherAt(G.day, time);
     if (kind === wxShown) return;
+    const first = wxShown === '';
     wxShown = kind;
+    if (!first) toast(WX_TOAST[kind]);
     $('wx-icon').innerHTML = wxIconHtml(kind);
     $('wx-big').innerHTML = wxBigHtml(kind);
     txt('wx-label', WX_LABEL[kind]);
@@ -2000,7 +2067,7 @@
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (scene === 'game') { if (!phoneOpen) update(dt); updateHUD(); }
+    if (scene === 'game') { if (!phoneOpen) update(dt); updateHUD(); updateWeatherFx(dt); }
     else if (scene === 'title') { cam = (cam + dt * 40) % Math.max(1, W - VW); }
     render();
     requestAnimationFrame(loop);
