@@ -121,7 +121,7 @@
     bnpc_m: 'assets/beach-npc-male.png', bnpc_f: 'assets/beach-npc-female.png'
   });
   Object.assign(FILES, { portal_fx: 'assets/portal-effect.png' });
-  Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png' });
+  Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png', rain_m: 'assets/rain-npc-boy.png' });
   Object.assign(FILES, { hotel1: 'assets/bg-hotel-1.jpg', hotel2: 'assets/bg-hotel-2.jpg' });
 
   Object.assign(FILES, {
@@ -221,6 +221,7 @@
   const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
               landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false };
   const NPC = NpcLife.createNpc(NpcLife.NPC_DEFS[0], W, time, G.day);
+  const RAIN_WALKERS = NpcLife.createWalkers(W);
   const req = { jump: 0, int: 0 };
   const kb = {}, tc = {};
   const petals = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 20 + Math.random() * 30 }));
@@ -328,6 +329,7 @@
   function setScene(s) {
     if (s !== 'game' && shopOpen) closeShop();
     if (s !== 'game' && phoneOpen) closePhone(true);
+    if (s !== 'game') setWeatherOpen(false);
     scene = s;
     $('title').hidden = s !== 'title';
     if (s === 'title') showTitleMain(false);
@@ -1248,6 +1250,7 @@
     closePhone(true);
     time = 420; zoneIdx = -1;
     NpcLife.resetNpc(NPC, W, time, G.day);
+    NpcLife.resetWalkers(RAIN_WALKERS);
     setScene('game');
     say('', ['Hari baru di kota ini... musim semi baru saja tiba.']);
   }
@@ -1841,6 +1844,9 @@
       if (zi !== zoneIdx) { zoneIdx = zi; showZone(ZONES[zi][0]); }
     }
 
+    const rainEnv = { minute: time, day: G.day, worldW: W, playerX: pc, weather: NpcLife.weatherAt(G.day, time), outdoor: !indoor() && !inPic() };
+    for (const walker of RAIN_WALKERS) NpcLife.updateWalker(walker, dt, rainEnv);
+
     const target = inPic() ? (VW > FEST_W ? festLeft() : clamp(pc - VW / 2, 0, FEST_W - VW))
       : (indoor() && VW > SW) ? (SW - VW) / 2 : clamp(pc - VW / 2, 0, Math.max(0, worldW() - VW));
     cam += (target - cam) * Math.min(1, dt * 8);
@@ -1896,6 +1902,14 @@
       if (sImg) g.drawImage(sImg, 0, 0, W, H);
       const nBob = NPC.moving ? -Math.abs(Math.sin(NPC.anim)) * 3 : 0;
       drawImg('npc', 1 / 3, NPC.x + 22, GROUND, NPC.face, nBob, 0, !NPC.moving, '');
+      for (const walker of RAIN_WALKERS) {
+        if (!NpcLife.walkerVisible(walker)) continue;
+        const wBob = walker.moving ? -Math.abs(Math.sin(walker.anim)) * 3 : 0;
+        const wLean = walker.moving ? Math.sin(walker.anim * 0.5) * 0.03 : 0;
+        g.globalAlpha = walker.alpha;
+        drawImg(walker.def.sprite, 1 / 3, walker.x + 22, GROUND, walker.face, wBob, wLean, !walker.moving, '');
+        g.globalAlpha = 1;
+      }
       drawImg('mom', 1 / 3, MOM_X, GROUND, 1, 0, 0, true, '');
       drawFestSign();
     }
@@ -1929,6 +1943,36 @@
     }
   }
 
+  const WX_LABEL = { cerah: 'Cerah', berawan: 'Berawan', hujan: 'Hujan' };
+  const WX_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  const WX_CLOUD = '<path d="M7 17h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.6A3.2 3.2 0 0 0 7 17z"/>';
+  const WX_RAIN = '<path d="M9 20l-1 2M13 20l-1 2M17 20l-1 2"/>';
+  const WX_SUN_SMALL = '<circle cx="16.5" cy="7.5" r="3"/><path d="M16.5 2.5v1.2M16.5 11.3v1.2M11.5 7.5h1.2M20.3 7.5h1.2"/>';
+  const WX_SUN_BIG = '<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>';
+  let wxShown = '', wxOpen = false;
+  function wxIconHtml(kind) {
+    return WX_OPEN + (kind === 'cerah' ? WX_SUN_SMALL : '') + WX_CLOUD + (kind === 'hujan' ? WX_RAIN : '') + '</svg>';
+  }
+  function wxBigHtml(kind) {
+    return WX_OPEN + (kind === 'cerah' ? WX_SUN_BIG : WX_CLOUD + (kind === 'hujan' ? WX_RAIN : '')) + '</svg>';
+  }
+  function updateWeather() {
+    const kind = NpcLife.weatherAt(G.day, time);
+    if (kind === wxShown) return;
+    wxShown = kind;
+    $('wx-icon').innerHTML = wxIconHtml(kind);
+    $('wx-big').innerHTML = wxBigHtml(kind);
+    txt('wx-label', WX_LABEL[kind]);
+  }
+  function setWeatherOpen(on) {
+    wxOpen = on;
+    $('weather').classList.toggle('open', on);
+    $('weather').setAttribute('aria-hidden', String(!on));
+    $('btn-weather').classList.toggle('on', on);
+  }
+  $('btn-weather').addEventListener('click', () => setWeatherOpen(!wxOpen));
+  $('wx-close').addEventListener('click', () => setWeatherOpen(false));
+
   function updateHUD() {
     txt('lv', G.level);
     txt('money', rupiah(G.money));
@@ -1942,6 +1986,7 @@
     txt('phone-clock', pad(h) + ':' + pad(m));
     txt('period', h >= 18 || h < 6 ? 'Malam' : h < 10 ? 'Pagi' : h < 15 ? 'Siang' : 'Sore');
     txt('day-chip', 'Hari ' + G.day);
+    updateWeather();
     txt('quest-text', QUESTS[G.stage]);
     if (phoneOpen && phonePage === 'quest') renderQuest();
 

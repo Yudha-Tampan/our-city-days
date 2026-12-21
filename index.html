@@ -27,11 +27,18 @@
 
     <div class="topright">
       <section class="card clock"><span id="clock">08:00</span><span id="period" class="period">Pagi</span><span id="day-chip" class="day-chip">Hari 1</span></section>
+      <button id="btn-weather" class="icon-btn weather-btn" aria-label="Aplikasi cuaca" title="Cuaca"><span id="wx-icon" class="wx-icon" aria-hidden="true"></span></button>
       <button id="btn-phone" class="icon-btn phone-icon" aria-label="HP" title="HP"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg></button>
       <button id="btn-bag" class="icon-btn" aria-label="Tas">🎒</button>
       <button id="btn-exit" class="pill-btn" hidden>Keluar Toko</button>
       <button id="btn-pause" class="icon-btn" aria-label="Pause">II</button>
     </div>
+
+    <section id="weather" class="card weather" aria-hidden="true">
+      <header class="wx-head"><h3>Hari ini</h3><button id="wx-close" class="icon-btn wx-x" aria-label="Tutup">&#x2715;</button></header>
+      <div id="wx-big" class="wx-big"></div>
+      <p id="wx-label" class="wx-label">Cerah</p>
+    </section>
 
     <section id="quest-card" class="card quest" title="Lihat quest (Q)">
       <small>QUEST AKTIF</small>

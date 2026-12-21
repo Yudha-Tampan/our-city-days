@@ -256,7 +256,134 @@
     return { ok: true, rel: next, lines, gained: aff - before.aff, tierUp };
   };
 
+  const WALKER_DEFS = [
+    {
+      id: 'payung-pria',
+      sprite: 'rain_m',
+      entryX: 0.02,
+      walk: [0.02, 0.98],
+      route: ['apartemen', 'taman', 'pulang']
+    }
+  ];
+  const WALKER_FADE = 0.4;
+  const WALKER_WAIT = 2;
+  const MORNING_START = 360;
+  const MORNING_END = 600;
+
+  const isMorning = minute => {
+    const m = wrapMinute(minute);
+    return m >= MORNING_START && m < MORNING_END;
+  };
+
+  const rainWalkerWanted = env => env.weather === 'hujan' && isMorning(env.minute);
+
+  const createWalker = (def, worldW) => ({
+    def,
+    x: def.entryX * worldW - NPC_HALF,
+    wp: 0,
+    step: 1,
+    targetPx: 0,
+    waitT: 0,
+    face: 1,
+    dir: 1,
+    moving: false,
+    anim: 0,
+    nearT: 0,
+    alpha: 0,
+    live: false
+  });
+
+  const createWalkers = worldW => WALKER_DEFS.map(def => createWalker(def, worldW));
+
+  const walkerTargetPx = (walker, worldW) => SPOTS[walker.def.route[walker.wp]].x * worldW - NPC_HALF;
+
+  const spawnWalker = (walker, worldW) => {
+    walker.x = walker.def.entryX * worldW - NPC_HALF;
+    walker.wp = 0;
+    walker.step = 1;
+    walker.waitT = 0;
+    walker.nearT = 0;
+    walker.face = 1;
+    walker.moving = false;
+    walker.anim = 0;
+    walker.targetPx = walkerTargetPx(walker, worldW);
+    walker.live = true;
+  };
+
+  const advanceWalker = walker => {
+    const last = walker.def.route.length - 1;
+    const next = walker.wp + walker.step;
+    if (next < 0 || next > last) walker.step = -walker.step;
+    walker.wp += walker.step;
+  };
+
+  const updateWalker = (walker, dt, env) => {
+    const wanted = rainWalkerWanted(env);
+    const fade = dt / WALKER_FADE;
+    walker.alpha = wanted ? Math.min(1, walker.alpha + fade) : Math.max(0, walker.alpha - fade);
+    if (wanted && !walker.live) spawnWalker(walker, env.worldW);
+    if (!wanted && walker.alpha === 0) {
+      walker.live = false;
+      return;
+    }
+    if (!wanted || !env.outdoor) return;
+
+    if (walker.waitT > 0) {
+      walker.waitT -= dt;
+      walker.moving = false;
+      return;
+    }
+
+    const toPlayer = env.playerX - (walker.x + NPC_HALF);
+    const near = Math.abs(toPlayer) < TALK_RADIUS;
+    walker.nearT = near ? walker.nearT + dt : 0;
+    if (near && walker.nearT < PAUSE_LIMIT) {
+      walker.moving = false;
+      walker.face = toPlayer < 0 ? -1 : 1;
+      return;
+    }
+
+    const gap = walker.targetPx - walker.x;
+    if (Math.abs(gap) < ARRIVE_EPS) {
+      walker.moving = false;
+      walker.waitT = WALKER_WAIT;
+      advanceWalker(walker);
+      walker.targetPx = walkerTargetPx(walker, env.worldW);
+      return;
+    }
+
+    const dir = gap < 0 ? -1 : 1;
+    const travel = Math.min(Math.abs(gap), WALK_SPEED * dt);
+    walker.dir = dir;
+    walker.face = dir;
+    walker.moving = true;
+    walker.x = clamp(
+      walker.x + dir * travel,
+      walker.def.walk[0] * env.worldW - NPC_HALF,
+      walker.def.walk[1] * env.worldW - NPC_HALF
+    );
+    walker.anim += travel * 0.09;
+  };
+
+  const resetWalkers = walkers => {
+    for (const walker of walkers) {
+      walker.live = false;
+      walker.alpha = 0;
+      walker.moving = false;
+      walker.waitT = 0;
+    }
+  };
+
+  const walkerVisible = walker => walker.live && walker.alpha > 0;
+
   return {
+    WALKER_DEFS,
+    createWalkers,
+    updateWalker,
+    resetWalkers,
+    walkerVisible,
+    isMorning,
+    rainWalkerWanted,
     NPC_DEFS,
     SPOTS,
     TIER_NAME,

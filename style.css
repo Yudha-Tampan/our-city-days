@@ -1316,3 +1316,25 @@ html.kb-open.kb-tight #phone-chat .bubble{line-height:12px}
   .phone-screen>#phone-home .home-date .app-icon{width:30px;height:30px}
   .phone-screen>#phone-home .home-date .app-label{font-size:12px}
 }
+
+.weather-btn{display:grid;place-items:center;padding:0;color:#4f7fd6;cursor:pointer;
+  transition:transform .2s cubic-bezier(0.4,0,0.2,1),box-shadow .3s cubic-bezier(0.4,0,0.2,1)}
+.weather-btn .wx-icon{display:grid;place-items:center;width:22px;height:22px}
+.weather-btn .wx-icon svg{width:22px;height:22px;display:block}
+.weather-btn:hover{transform:translateY(-2px) scale(1.06)}
+.weather-btn:active{transform:scale(.92)}
+.weather-btn.on{box-shadow:0 0 0 4px rgba(120,170,255,.22)}
+.weather{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 58px);right:max(12px,env(safe-area-inset-right));
+  width:min(230px,70vw);padding:14px 16px 18px;text-align:center;
+  background:linear-gradient(160deg,rgba(255,255,255,.96),rgba(232,240,255,.92));
+  backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%);
+  border-color:rgba(255,255,255,.75);
+  opacity:0;visibility:hidden;transform:translateY(-8px) scale(.97);
+  transition:opacity .3s cubic-bezier(0.4,0,0.2,1),transform .3s cubic-bezier(0.4,0,0.2,1),visibility .3s}
+.weather.open{opacity:1;visibility:visible;transform:none}
+.wx-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.wx-head h3{margin:0;font-size:15px;font-weight:800;color:var(--ink)}
+.wx-x{width:30px;height:30px;flex:none;font-size:13px}
+.wx-big{width:72px;height:72px;margin:8px auto;color:#4f7fd6}
+.wx-big svg{width:100%;height:100%;display:block}
+.wx-label{margin:0;font-size:17px;font-weight:800;color:var(--ink)}

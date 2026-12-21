@@ -179,3 +179,93 @@ test('performance: stepping many NPCs over many frames stays cheap', () => {
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   assert.ok(ms < 2000, 'took ' + ms.toFixed(1) + 'ms');
 });
+
+const walkerDef = NpcLife.WALKER_DEFS[0];
+const rainMorning = { minute: 420, day: 2, worldW: W, playerX: FAR_PLAYER, weather: 'hujan', outdoor: true };
+
+const runWalker = (walker, seconds, envBase) => {
+  const steps = Math.round(seconds / DT);
+  let env = Object.assign({}, envBase);
+  for (let i = 0; i < steps; i++) {
+    NpcLife.updateWalker(walker, DT, env);
+    env = Object.assign({}, env, { minute: env.minute + DT });
+  }
+  return env;
+};
+
+test('rain walker spawns only when morning and raining', () => {
+  assert.equal(NpcLife.rainWalkerWanted({ minute: 420, weather: 'hujan' }), true);
+  assert.equal(NpcLife.rainWalkerWanted({ minute: 420, weather: 'cerah' }), false);
+  assert.equal(NpcLife.rainWalkerWanted({ minute: 700, weather: 'hujan' }), false, 'siang');
+  assert.equal(NpcLife.rainWalkerWanted({ minute: 300, weather: 'hujan' }), false, 'malam');
+  assert.equal(NpcLife.rainWalkerWanted({ minute: 600, weather: 'hujan' }), false, 'batas pagi berakhir');
+});
+
+test('rain walker enters from the scheduled edge and becomes visible', () => {
+  const [walker] = NpcLife.createWalkers(W);
+  assert.equal(NpcLife.walkerVisible(walker), false);
+  NpcLife.updateWalker(walker, DT, rainMorning);
+  assert.equal(walker.live, true);
+  assert.ok(Math.abs(walker.x - (walkerDef.entryX * W - 22)) < 60, 'masuk dari tepi');
+  runWalker(walker, 1, rainMorning);
+  assert.equal(NpcLife.walkerVisible(walker), true);
+});
+
+test('rain walker fades out and disappears once weather stops raining', () => {
+  const [walker] = NpcLife.createWalkers(W);
+  runWalker(walker, 2, rainMorning);
+  assert.equal(walker.alpha, 1);
+  runWalker(walker, 0.5, Object.assign({}, rainMorning, { weather: 'cerah' }));
+  assert.equal(NpcLife.walkerVisible(walker), false);
+  assert.equal(walker.live, false);
+});
+
+test('rain walker disappears when the morning ends even if still raining', () => {
+  const [walker] = NpcLife.createWalkers(W);
+  runWalker(walker, 2, rainMorning);
+  runWalker(walker, 0.5, Object.assign({}, rainMorning, { minute: 610 }));
+  assert.equal(NpcLife.walkerVisible(walker), false);
+});
+
+test('rain walker does not move indoors but stays spawned', () => {
+  const [walker] = NpcLife.createWalkers(W);
+  runWalker(walker, 1, rainMorning);
+  const xBefore = walker.x;
+  runWalker(walker, 5, Object.assign({}, rainMorning, { outdoor: false }));
+  assert.equal(walker.x, xBefore);
+  assert.equal(walker.live, true);
+});
+
+test('rain walker follows its route and patrols back and forth within bounds', () => {
+  const [walker] = NpcLife.createWalkers(W);
+  const lo = walkerDef.walk[0] * W - 22;
+  const hi = walkerDef.walk[1] * W - 22;
+  const visited = new Set();
+  let env = Object.assign({}, rainMorning);
+  for (let i = 0; i < Math.round(240 / DT); i++) {
+    NpcLife.updateWalker(walker, DT, env);
+    env = Object.assign({}, env, { minute: env.minute + DT > 600 ? 420 : env.minute + DT });
+    visited.add(walker.wp);
+    assert.ok(walker.x >= lo - 1e-9 && walker.x <= hi + 1e-9, 'x out of bounds');
+  }
+  assert.equal(visited.size, walkerDef.route.length, 'semua titik rute dikunjungi');
+});
+
+test('rain walker pauses near the player then resumes after the limit', () => {
+  const [walker] = NpcLife.createWalkers(W);
+  runWalker(walker, 1, rainMorning);
+  const sideX = walker.x + 22 + 100;
+  const startX = walker.x;
+  runWalker(walker, 3, Object.assign({}, rainMorning, { playerX: sideX }));
+  assert.equal(walker.x, startX, 'diam saat pemain dekat');
+  runWalker(walker, 8, Object.assign({}, rainMorning, { playerX: sideX }));
+  assert.notEqual(walker.x, startX, 'jalan lagi setelah batas jeda');
+});
+
+test('resetWalkers clears visibility for a new game', () => {
+  const walkers = NpcLife.createWalkers(W);
+  runWalker(walkers[0], 1, rainMorning);
+  NpcLife.resetWalkers(walkers);
+  assert.equal(NpcLife.walkerVisible(walkers[0]), false);
+  assert.equal(walkers[0].alpha, 0);
+});
