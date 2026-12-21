@@ -1338,3 +1338,6 @@ html.kb-open.kb-tight #phone-chat .bubble{line-height:12px}
 .wx-big{width:72px;height:72px;margin:8px auto;color:#4f7fd6}
 .wx-big svg{width:100%;height:100%;display:block}
 .wx-label{margin:0;font-size:17px;font-weight:800;color:var(--ink)}
+
+/* Tombol HP tampak redup saat dialog sedang berjalan */
+.icon-btn.busy{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}

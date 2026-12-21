@@ -242,6 +242,39 @@
   const fx = f => festLeft() + f * festWidth();
 
   let actx = null;
+  let ambient = null;
+  function ensureAmbient() {
+    if (ambient) return ambient;
+    ambient = { gn: null };
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const len = actx.sampleRate * 2, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) { last = last * 0.92 + (Math.random() * 2 - 1) * 0.08; d[i] = last * 3.2; }
+      const src = actx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+      const gn = actx.createGain(); gn.gain.value = 0;
+      src.connect(lp); lp.connect(gn); gn.connect(actx.destination);
+      src.start();
+      ambient.gn = gn;
+    } catch (e) {  }
+    return ambient;
+  }
+  function setAmbientVolume(v) {
+    if (!ambient || !ambient.gn || !actx) return;
+    ambient.gn.gain.setTargetAtTime(v, actx.currentTime, 0.4);
+  }
+  // Browsers only start audio after a user gesture, so resume the context on the first one.
+  const unlockAudio = () => {
+    ensureAmbient();
+    if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+    window.removeEventListener('pointerdown', unlockAudio);
+    window.removeEventListener('keydown', unlockAudio);
+  };
+  window.addEventListener('pointerdown', unlockAudio);
+  window.addEventListener('keydown', unlockAudio);
+
   function beep(kind) {
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -336,6 +369,7 @@
     if (s !== 'game' && phoneOpen) closePhone(true);
     if (s !== 'game') setWeatherOpen(false);
     scene = s;
+    if (s !== 'game') setAmbientVolume(0);
     $('title').hidden = s !== 'title';
     if (s === 'title') showTitleMain(false);
     $('pause').hidden = s !== 'pause';
@@ -520,7 +554,7 @@
   function socialEnv(extra) {
     return Object.assign({
       minute: time, day: G.day, playerX: P.x + P.w / 2, worldW: W,
-      weather: NpcLife.weatherAt(G.day, time), event: null
+      weather: NpcLife.weatherAt(G.day, time), event: null, sheltered: !!NPC.sheltered
     }, extra);
   }
   function runSocial(kind, extra) {
@@ -1724,7 +1758,7 @@
   $('btn-bag').addEventListener('click', toggleBag);
   $('btn-phone').addEventListener('click', () => {
     if (phoneOpen) return closePhone();
-    if (dlg && scene === 'game') return toast('Selesaikan percakapan dulu sebelum membuka HP.');
+    if (dlg && scene === 'game') return toast('HP baru bisa dibuka setelah percakapan selesai.');
     openPhone();
   });
   $('quest-card').addEventListener('click', toggleQuest);
@@ -1872,7 +1906,7 @@
     const pc = P.x + P.w / 2;
 
     if (!indoor() && !inPic()) {
-      NpcLife.stepNpc(NPC, dt, { playerX: pc, minute: time, day: G.day, worldW: W });
+      NpcLife.stepNpc(NPC, dt, { playerX: pc, minute: time, day: G.day, worldW: W, weather: NpcLife.weatherAt(G.day, time) });
       const zi = ZONES.reduce((a, z, i) => (P.x >= z[1] ? i : a), 0);
       if (zi !== zoneIdx) { zoneIdx = zi; showZone(ZONES[zi][0]); }
     }
@@ -1898,6 +1932,7 @@
     const ease = Math.min(1, dt * 1.5);
     rainLvl += (rainT - rainLvl) * ease;
     cloudLvl += (cloudT - cloudLvl) * ease;
+    setAmbientVolume(rainLvl * 0.14);
     if (rainLvl < 0.01) return;
     for (const d of RAIN) {
       d.y += d.v * dt;
@@ -2054,6 +2089,7 @@
     txt('period', h >= 18 || h < 6 ? 'Malam' : h < 10 ? 'Pagi' : h < 15 ? 'Siang' : 'Sore');
     txt('day-chip', 'Hari ' + G.day);
     updateWeather();
+    $('btn-phone').classList.toggle('busy', !!dlg && !phoneOpen);
     txt('quest-text', QUESTS[G.stage]);
     if (phoneOpen && phonePage === 'quest') renderQuest();
 

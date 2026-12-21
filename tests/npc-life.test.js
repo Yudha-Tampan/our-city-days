@@ -269,3 +269,52 @@ test('resetWalkers clears visibility for a new game', () => {
   assert.equal(NpcLife.walkerVisible(walkers[0]), false);
   assert.equal(walkers[0].alpha, 0);
 });
+
+// ---- Sakura berteduh saat hujan ----
+const simWeather = (npc, fromMinute, seconds, weather, day = 1) => {
+  let minute = fromMinute;
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) {
+    NpcLife.stepNpc(npc, DT, { minute, day, worldW: W, playerX: FAR_PLAYER, weather });
+    minute += DT;
+  }
+  return minute;
+};
+const minimarketPx = () => NpcLife.SPOTS.minimarket.x * W - 22;
+
+test('Sakura walks to the minimarket shelter when it rains in the afternoon', () => {
+  const npc = NpcLife.createNpc(sakuraDef, W, 920, 1);
+  NpcLife.placeNpc(npc, 920, 1, W);
+  assert.ok(Math.abs(npc.x - NpcLife.SPOTS.taman.x * W + 22) < 0.05 * W, 'mulai di taman');
+  simWeather(npc, 920, 120, 'hujan');
+  assert.equal(npc.sheltered, true);
+  assert.ok(Math.abs(npc.x - minimarketPx()) < 0.02 * W, 'berteduh di minimarket');
+  assert.equal(npc.moving, false, 'diam saat berteduh');
+});
+
+test('Sakura returns to her afternoon spot once the rain stops', () => {
+  const npc = NpcLife.createNpc(sakuraDef, W, 930, 1);
+  NpcLife.placeNpc(npc, 930, 1, W);
+  const m = simWeather(npc, 930, 60, 'hujan');
+  simWeather(npc, m, 70, 'cerah'); // tetap di periode sore (sebelum 18:00)
+  assert.equal(npc.sheltered, false);
+  assert.ok(Math.abs(npc.x - (NpcLife.SPOTS.taman.x * W - 22)) < 0.05 * W, 'kembali ke taman');
+});
+
+test('Sakura does not seek shelter at night, when she is heading home', () => {
+  const npc = NpcLife.createNpc(sakuraDef, W, 1100, 1);
+  simWeather(npc, 1100, 30, 'hujan');
+  assert.equal(npc.sheltered, false);
+});
+
+test('Sakura never leaves her walkable bounds while sheltering', () => {
+  const npc = NpcLife.createNpc(sakuraDef, W, 920, 1);
+  NpcLife.placeNpc(npc, 920, 1, W);
+  const lo = sakuraDef.walk[0] * W - 22, hi = sakuraDef.walk[1] * W - 22;
+  let m = 920;
+  for (let i = 0; i < Math.round(300 / DT); i++) {
+    NpcLife.stepNpc(npc, DT, { minute: m, day: 1, worldW: W, playerX: FAR_PLAYER, weather: 'hujan' });
+    assert.ok(npc.x >= lo - 0.01 && npc.x <= hi + 0.01);
+    m += DT;
+  }
+});

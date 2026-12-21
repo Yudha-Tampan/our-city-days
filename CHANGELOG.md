@@ -14,3 +14,14 @@
 - Bar HP sebelumnya tidak pernah berubah; sekarang terhubung ke sistem makan dan minum serta tidur.
 - Fungsi `nightFactor` yang tidak pernah dipakai dihapus dan digantikan oleh sistem transisi latar.
 - Nilai HP lama di save file tanpa field `hp` otomatis dinormalisasi ke 100.
+
+# Our City Days — v69
+
+## Ditambahkan
+- Suara hujan ambient (noise yang difilter) yang volumenya mengikuti intensitas hujan di lokasi luar. Audio dimulai setelah pemain pertama kali berinteraksi, sesuai aturan browser, dan dibisukan saat di menu atau pause.
+- Sakura berteduh saat hujan di siang dan sore: ia berjalan ke minimarket (yang punya atap), berdiri diam di sana, lalu kembali ke jadwalnya saat cuaca cerah. Saat malam ia tetap pulang seperti biasa.
+- Jika ditanya saat berteduh, Sakura menjawab bahwa ia sedang berteduh menunggu hujan reda.
+- Tombol HP tampak redup selama dialog berjalan, dan toast menjelaskan bahwa HP baru bisa dibuka setelah percakapan selesai.
+
+## Tes
+- Tes unit NPC bertambah 4 (perilaku berteduh, kembali ke jadwal, tidak berteduh di malam, dan batas area jalan).

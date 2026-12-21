@@ -42,7 +42,8 @@
         sore: 'duduk santai di taman',
         malam: 'pulang ke rumah'
       },
-      likes: ['chitato', 'milo', 'pocky']
+      likes: ['chitato', 'milo', 'pocky'],
+      canShelter: true
     }
   ];
 
@@ -112,10 +113,15 @@
     return clamp(base + jitter, def.walk[0], def.walk[1]);
   };
 
+  const SHELTER_SPOT = 'minimarket';
+  const shelterFraction = def => clamp(SPOTS[SHELTER_SPOT].x, def.walk[0], def.walk[1]);
+  const sheltersNow = (npc, env) => !!npc.def.canShelter && env.weather === 'hujan' && periodOf(env.minute) !== 'malam';
+
   const retarget = (npc, minute, day, worldW) => {
     const period = periodOf(minute);
     npc.periodKey = period;
-    npc.targetPx = spotFraction(npc.def, period, day) * worldW - NPC_HALF;
+    const frac = npc.sheltered ? shelterFraction(npc.def) : spotFraction(npc.def, period, day);
+    npc.targetPx = frac * worldW - NPC_HALF;
     npc.nearT = 0;
   };
 
@@ -130,13 +136,15 @@
       moving: false,
       anim: 0,
       periodKey: '',
-      nearT: 0
+      nearT: 0,
+      sheltered: false
     };
     retarget(npc, minute, day, worldW);
     return npc;
   };
 
   const resetNpc = (npc, worldW, minute, day) => {
+    npc.sheltered = false;
     npc.x = npc.def.startX * worldW - NPC_HALF;
     npc.face = -1;
     npc.dir = 1;
@@ -153,6 +161,8 @@
   };
 
   const stepNpc = (npc, dt, env) => {
+    const shelter = sheltersNow(npc, env);
+    if (shelter !== npc.sheltered) { npc.sheltered = shelter; retarget(npc, env.minute, env.day, env.worldW); }
     if (periodOf(env.minute) !== npc.periodKey) retarget(npc, env.minute, env.day, env.worldW);
 
     const centerX = npc.x + NPC_HALF;
@@ -226,7 +236,7 @@
     if (kind === 'askDay') {
       return compact([
         'Hari ini kamu gimana?',
-        'Aku sekarang lagi ' + def.activityByPeriod[period] + '.',
+        env.sheltered ? 'Lagi neduh dulu di sini, nunggu hujannya reda.' : 'Aku sekarang lagi ' + def.activityByPeriod[period] + '.',
         tier > 0 ? 'Makasih udah nanya, ya.' : null
       ]);
     }
