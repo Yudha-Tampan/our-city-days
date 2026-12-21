@@ -4,7 +4,8 @@ const path = require('path');
 
 const PORT = Number(process.env.PORT) || 8765;
 const ROOT = __dirname;
-const API = 'https://api.nexray.eu.cc/ai/chatgpt';
+const API = 'https://api.siputzx.my.id/api/ai/phi2';
+const BAD = /older version|update to the latest version|latest version of the app/i;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -25,14 +26,32 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
-async function chatProxy(u, res) {
-  const text = String(u.searchParams.get('text') || '').slice(0, 1500);
-  if (!text) return sendJson(res, 400, { result: '' });
+function readBody(req) {
+  return new Promise(resolve => {
+    let d = '';
+    req.on('data', c => { d += c; if (d.length > 20000) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(d || '{}')); } catch (e) { resolve({}); } });
+    req.on('error', () => resolve({}));
+  });
+}
+
+async function chatProxy(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { result: '' });
+  const body = await readBody(req);
+  const prompt = String(body.prompt || '').slice(0, 1200);
+  const system = String(body.system || '').slice(0, 900);
+  if (!prompt) return sendJson(res, 400, { result: '' });
   try {
-    const r = await fetch(API + '?text=' + encodeURIComponent(text), { signal: AbortSignal.timeout(25000) });
+    const r = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, system, temperature: '0.7' }),
+      signal: AbortSignal.timeout(20000)
+    });
     if (!r.ok) return sendJson(res, 502, { result: '' });
     const data = await r.json();
-    const out = data && typeof data.result === 'string' ? data.result.trim() : '';
+    const raw = data && data.data && typeof data.data.response === 'string' ? data.data.response.trim() : '';
+    const out = BAD.test(raw) ? '' : raw;
     sendJson(res, out ? 200 : 502, { result: out });
   } catch (err) {
     sendJson(res, 502, { result: '' });
@@ -55,7 +74,7 @@ function serveStatic(u, res) {
 
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
-  if (u.pathname === '/api/chat') return chatProxy(u, res);
+  if (u.pathname === '/api/chat') return chatProxy(req, res);
   serveStatic(u, res);
 }).listen(PORT, () => {
   console.log('Our City Days jalan di http://localhost:' + PORT);

@@ -21,7 +21,7 @@
   const FOOT_HW = 12;
 
   let ROOM_PRICE = 650, START_MONEY = 500, QUEST_REWARD = { money: 200, exp: 80 };
-  let CHAT_API = { enabled: false, url: 'api/chat', timeoutMs: 20000, maxChars: 700 };
+  let CHAT_API = { enabled: false, url: 'api/chat', timeoutMs: 20000 };
   const STORE_CART_X = 150, STORE_EXIT_X = 344;
   const SAVE_KEY = 'ourCityDays.v3';
 
@@ -1511,42 +1511,41 @@
     const t = String(text || '').replace(/\s+/g, ' ').trim();
     return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
   }
-  function buildChatPrompt(pid, r) {
+  function buildChatParts(pid, r) {
     const p = CH[pid].profile;
     const name = p.name || 'dia';
     const nick = (r.mem && r.mem.nick) || 'kamu';
-    const persona = [
-      'Kamu adalah ' + name + (p.age ? ' (' + p.age + ' tahun)' : '') + (p.job ? ', ' + p.job : '') + '.',
-      'Kepribadian: ' + trimTo(p.personality, 160),
-      'Gaya bicara: ' + trimTo(p.speech, 140),
-      'Suka: ' + trimTo(p.likes, 80) + '. Tidak suka: ' + trimTo(p.dislikes, 80) + '.',
-      'Hubungan kalian: ' + dateStage(r.affection, r.dating) + ' (' + r.affection + '%).',
-      'Balas sebagai ' + name + ' dalam bahasa Indonesia santai, 1–3 kalimat pendek, sesuai kepribadian dan gaya bicaranya. Jangan keluar dari karakter dan jangan menyebut bahwa kamu AI. Panggil pemain dengan "' + nick + '".'
+    const system = [
+      'Kamu adalah ' + name + (p.age ? ', berumur ' + p.age + ' tahun' : '') + (p.job ? ', pekerjaanmu ' + p.job : '') + '.',
+      'Kepribadianmu: ' + trimTo(p.personality, 220).replace(/\.$/, '') + '.',
+      'Gaya bicaramu: ' + trimTo(p.speech, 180).replace(/\.$/, '') + '.',
+      'Kamu suka: ' + trimTo(p.likes, 100).replace(/\.$/, '') + '. Kamu tidak suka: ' + trimTo(p.dislikes, 100).replace(/\.$/, '') + '.',
+      'Hubungan kalian saat ini: ' + dateStage(r.affection, r.dating) + '.',
+      'Balas selalu sebagai ' + name + ' dalam bahasa Indonesia santai, 1 sampai 3 kalimat pendek. Panggil pemain dengan "' + nick + '". Jangan keluar dari karakter dan jangan menyebut bahwa kamu AI.'
     ].join(' ');
-    const history = r.msgs.filter(m => !m.sys && m.text).slice(-6);
-    const lines = history.map(m => (m.from === 'me' ? nick : name) + ': ' + trimTo(m.text, 120));
-    const tail = 'Balas pesan terakhir dari ' + nick + ' sebagai ' + name + ', tulis hanya isi balasannya.';
-    const budget = CHAT_API.maxChars || 700;
-    let text = persona + '\n\nRiwayat:\n' + lines.join('\n') + '\n\n' + tail;
-    while (text.length > budget && lines.length > 1) {
-      lines.shift();
-      text = persona + '\n\nRiwayat:\n' + lines.join('\n') + '\n\n' + tail;
-    }
-    if (text.length > budget) text = trimTo(persona, budget - tail.length - 2) + '\n' + tail;
-    return text;
+    const lines = r.msgs.filter(m => !m.sys && m.text).slice(-8)
+      .map(m => (m.from === 'me' ? nick : name) + ': ' + trimTo(m.text, 160));
+    const prompt = 'Riwayat chat:\n' + lines.join('\n') + '\n\n' + name + ':';
+    return { system, prompt };
   }
   async function askChatApi(pid, r) {
     if (!r.msgs.length || r.msgs[r.msgs.length - 1].from !== 'me') return null;
-    const text = buildChatPrompt(pid, r);
+    const { system, prompt } = buildChatParts(pid, r);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), CHAT_API.timeoutMs);
     try {
-      const url = CHAT_API.url + (CHAT_API.url.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text);
-      const res = await fetch(url, { method: 'GET', signal: ctrl.signal, cache: 'no-store' });
+      const res = await fetch(CHAT_API.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, system }),
+        signal: ctrl.signal,
+        cache: 'no-store'
+      });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
-      const out = String((data && (data.result || data.reply || data.text)) || '').trim();
-      return out ? out.slice(0, 400) : null;
+      const out = String((data && data.result) || '').trim();
+      if (!out || /older version|update to the latest version|latest version of the app/i.test(out)) return null;
+      return out.slice(0, 400);
     } catch (err) {
       console.warn('Chat API gagal, memakai balasan bawaan.', err);
       return null;
