@@ -21,7 +21,7 @@
   const FOOT_HW = 12;
 
   let ROOM_PRICE = 650, START_MONEY = 500, QUEST_REWARD = { money: 200, exp: 80 };
-  let CHAT_API = { enabled: false, url: 'api/chat', timeoutMs: 20000 };
+  let CHAT_API = { enabled: false, url: 'api/chat', timeoutMs: 50000 };
   const STORE_CART_X = 150, STORE_EXIT_X = 344;
   const SAVE_KEY = 'ourCityDays.v3';
 
@@ -1528,6 +1528,14 @@
     const prompt = 'Riwayat chat:\n' + lines.join('\n') + '\n\n' + name + ':';
     return { system, prompt };
   }
+  function cleanApiReply(raw) {
+    let t = String(raw || '').split(/\n/)[0].trim();
+    t = t.replace(/^["'“”\s]+|["'“”\s]+$/g, '').replace(/^(aiko|mika|rina|kamu)\s*:\s*/i, '').trim();
+    if (!t || t.length > 240) return null;
+    if (/chat yang|riwayat|karakter|\bAI\b|asisten|prompt|sistem|system|kamu adalah|aku adalah|\b(aiko|mika|rina|kamu)\s*:|older version|update to the latest/i.test(t)) return null;
+    if (/\b(the|you|your|are|is|and|with|help|I'm)\b/i.test(t)) return null;
+    return t;
+  }
   async function askChatApi(pid, r) {
     if (!r.msgs.length || r.msgs[r.msgs.length - 1].from !== 'me') return null;
     const { system, prompt } = buildChatParts(pid, r);
@@ -1543,9 +1551,7 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
-      const out = String((data && data.result) || '').trim();
-      if (!out || /older version|update to the latest version|latest version of the app/i.test(out)) return null;
-      return out.slice(0, 400);
+      return cleanApiReply(String((data && data.result) || ''));
     } catch (err) {
       console.warn('Chat API gagal, memakai balasan bawaan.', err);
       return null;

@@ -1,5 +1,5 @@
-const API = 'https://api.siputzx.my.id/api/ai/phi2';
-const BAD = /older version|update to the latest version|latest version of the app/i;
+const API = 'https://api.siputzx.my.id/api/ai/glm47flash';
+const BAD = /older version|update to the latest version|latest version of the app|\bGLM\b|Z\.ai|model bahasa|saya adalah/i;
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -9,12 +9,8 @@ module.exports = async (req, res) => {
   const system = String(body.system || '').slice(0, 900);
   if (!prompt) return res.status(400).json({ result: '' });
   try {
-    const r = await fetch(API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, system, temperature: '0.7' }),
-      signal: AbortSignal.timeout(20000)
-    });
+    const url = API + '?prompt=' + encodeURIComponent(prompt) + '&system=' + encodeURIComponent(system) + '&temperature=0.7';
+    const r = await fetch(url, { signal: AbortSignal.timeout(45000) });
     if (!r.ok) return res.status(502).json({ result: '' });
     const data = await r.json();
     const raw = data && data.data && typeof data.data.response === 'string' ? data.data.response.trim() : '';

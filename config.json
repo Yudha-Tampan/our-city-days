@@ -95,6 +95,6 @@
   "chatApi": {
     "enabled": true,
     "url": "api/chat",
-    "timeoutMs": 20000
+    "timeoutMs": 50000
   }
 }
