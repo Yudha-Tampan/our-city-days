@@ -1,0 +1,101 @@
+{
+  "_comment": "Atur harga, saldo awal, dan hadiah di sini. Simpan file lalu muat ulang game. Gunakan angka bulat (tanpa titik ribuan).",
+  "startMoney": 500,
+  "roomPrice": 650,
+  "questReward": {
+    "money": 200,
+    "exp": 80
+  },
+  "products": [
+    {
+      "id": "chitato",
+      "name": "Chitato",
+      "price": 120,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "taro",
+      "name": "Taro",
+      "price": 110,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "qtela",
+      "name": "Qtela",
+      "price": 100,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "cheetos",
+      "name": "Cheetos",
+      "price": 130,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "oreo",
+      "name": "Oreo",
+      "price": 150,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "beng-beng",
+      "name": "Beng-Beng",
+      "price": 80,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "pocky",
+      "name": "Pocky",
+      "price": 90,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "roma",
+      "name": "Biskuit Roma",
+      "price": 110,
+      "category": "Makanan Ringan"
+    },
+    {
+      "id": "aqua",
+      "name": "Aqua",
+      "price": 60,
+      "category": "Minuman"
+    },
+    {
+      "id": "tehbotol",
+      "name": "Teh Botol",
+      "price": 100,
+      "category": "Minuman"
+    },
+    {
+      "id": "pocari",
+      "name": "Pocari Sweat",
+      "price": 180,
+      "category": "Minuman"
+    },
+    {
+      "id": "coca",
+      "name": "Coca-Cola",
+      "price": 150,
+      "category": "Minuman"
+    },
+    {
+      "id": "milo",
+      "name": "Milo",
+      "price": 220,
+      "category": "Minuman"
+    },
+    {
+      "id": "indomilk",
+      "name": "Susu Kotak",
+      "price": 150,
+      "category": "Minuman"
+    }
+  ],
+  "chatApi": {
+    "enabled": true,
+    "url": "api/chat",
+    "timeoutMs": 20000,
+    "maxChars": 700
+  }
+}

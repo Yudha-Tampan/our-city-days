@@ -1,0 +1,433 @@
+{
+  "character_id": "rina",
+  "personality": "Tenang, dewasa, sedikit dingin di awal, lalu hangat setelah akrab.",
+  "total_affection": 145,
+  "conversations": [
+    {
+      "id": "intro_01",
+      "topic": "perkenalan",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "hai",
+        "halo",
+        "kenalan",
+        "salam"
+      ],
+      "player_message": "Hai Rina! Kenalan dulu yuk.",
+      "replies": [
+        "Hai. Makasih sudah mau kenalan. Aku Rina.",
+        "Hai juga. Senang akhirnya bisa ngobrol denganmu."
+      ]
+    },
+    {
+      "id": "intro_02",
+      "topic": "perkenalan",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "nama",
+        "siapa kamu",
+        "kamu siapa",
+        "panggil apa"
+      ],
+      "player_message": "Nama kamu siapa?",
+      "replies": [
+        "Rina. Kamu bisa panggil begitu saja, tidak perlu formal.",
+        "Aku Rina, barista di kafe dekat stasiun. Kamu sendiri?"
+      ]
+    },
+    {
+      "id": "intro_03",
+      "topic": "perkenalan",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "asal",
+        "pindah",
+        "tinggal",
+        "dari mana"
+      ],
+      "player_message": "Kamu asalnya dari mana?",
+      "replies": [
+        "Aku pindah ke sini setelah lulus kuliah. Masih belajar hafal jalannya.",
+        "Dulu aku tinggal di kota pesisir. Di sini hujannya lebih sering, dan aku suka itu."
+      ]
+    },
+    {
+      "id": "hobby_01",
+      "topic": "hobi",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "hobi",
+        "waktu luang",
+        "senggang",
+        "suka ngapain"
+      ],
+      "player_message": "Apa hobimu?",
+      "replies": [
+        "Aku suka memasak dan memotret. Kadang sore aku jalan cari objek foto.",
+        "Hobiku sederhana. Masak, foto, lalu duduk menikmati hasilnya."
+      ]
+    },
+    {
+      "id": "hobby_02",
+      "topic": "hobi",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "manga",
+        "komik",
+        "baca",
+        "buku"
+      ],
+      "player_message": "Kamu suka baca apa?",
+      "replies": [
+        "Aku lebih sering baca majalah masak. Lucu, ya?",
+        "Akhir-akhir ini aku baca buku tentang kopi. Ternyata banyak ilmunya."
+      ]
+    },
+    {
+      "id": "hobby_03",
+      "topic": "hobi",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "game",
+        "main",
+        "gim"
+      ],
+      "player_message": "Kamu suka main game apa?",
+      "replies": [
+        "Aku jarang main game. Tapi aku pernah menang lomba masak waktu SMA.",
+        "Aku bukan gamer. Lebih suka teka-teki di kafe saat sepi."
+      ]
+    },
+    {
+      "id": "hobby_04",
+      "topic": "hobi",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "musik",
+        "lagu",
+        "dengerin"
+      ],
+      "player_message": "Kamu suka dengerin musik apa?",
+      "replies": [
+        "Jazz. Pelan, tapi bikin fokus saat kerja.",
+        "Musik favoritku jazz. Kamu suka jenis apa?"
+      ]
+    },
+    {
+      "id": "food_01",
+      "topic": "makanan",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "makan",
+        "makanan",
+        "lapar"
+      ],
+      "player_message": "Kamu suka makanan apa?",
+      "replies": [
+        "Aku suka roti panggang dan kopi tanpa gula. Kalau kamu?",
+        "Makanan favoritku sederhana: nasi hangat dengan sup. Itu bikin tenang."
+      ]
+    },
+    {
+      "id": "food_02",
+      "topic": "makanan",
+      "min": 0,
+      "affection": 10,
+      "keywords": [
+        "manis",
+        "dessert",
+        "kue",
+        "es krim"
+      ],
+      "player_message": "Kamu suka yang manis-manis?",
+      "replies": [
+        "Tidak terlalu. Tapi kue cokelat pahit, aku mau.",
+        "Yang manis sedikit boleh, asal jangan berlebihan."
+      ]
+    },
+    {
+      "id": "food_03",
+      "topic": "makanan",
+      "min": 0,
+      "affection": 5,
+      "keywords": [
+        "minum",
+        "kopi",
+        "teh",
+        "jus"
+      ],
+      "player_message": "Kamu suka minuman apa?",
+      "replies": [
+        "Kopi dulu, baru yang lain.",
+        "Teh hangat kalau hujan. Aku suka suasananya."
+      ]
+    },
+    {
+      "id": "daily_01",
+      "topic": "kegiatan",
+      "min": 15,
+      "affection": 5,
+      "keywords": [
+        "ngapain",
+        "lagi apa",
+        "hari ini",
+        "sibuk"
+      ],
+      "player_message": "Hari ini kamu ngapain?",
+      "replies": [
+        "Membereskan kafe, lalu menyeduh banyak kopi. Kamu sendiri?",
+        "Pagi tadi aku jalan kaki sebelum kerja. Lumayan segar."
+      ]
+    },
+    {
+      "id": "daily_02",
+      "topic": "kegiatan",
+      "min": 15,
+      "affection": 5,
+      "keywords": [
+        "tidur",
+        "begadang",
+        "bangun",
+        "pagi"
+      ],
+      "player_message": "Kamu biasanya tidur jam berapa?",
+      "replies": [
+        "Sebelum jam sebelas. Begadang bukan gayaku.",
+        "Aku bangun pagi, biasanya sebelum matahari terlalu tinggi."
+      ]
+    },
+    {
+      "id": "daily_03",
+      "topic": "kegiatan",
+      "min": 15,
+      "affection": 5,
+      "keywords": [
+        "kerja",
+        "kafe",
+        "kantor",
+        "kuliah"
+      ],
+      "player_message": "Kerjamu seru nggak?",
+      "replies": [
+        "Melelahkan, tapi aku suka melihat orang senang setelah minum kopi.",
+        "Kadang sepi, kadang ramai. Yang penting ada ritmenya."
+      ]
+    },
+    {
+      "id": "daily_04",
+      "topic": "kegiatan",
+      "min": 15,
+      "affection": 5,
+      "keywords": [
+        "weekend",
+        "libur",
+        "akhir pekan",
+        "sore"
+      ],
+      "player_message": "Weekend biasanya ngapain?",
+      "replies": [
+        "Di rumah, merapikan buku atau masak sesuatu yang agak rumit.",
+        "Libur aku pakai buat jalan sore. Lihat orang lewat saja sudah cukup."
+      ]
+    },
+    {
+      "id": "likes_01",
+      "topic": "kesukaan",
+      "min": 30,
+      "affection": 5,
+      "keywords": [
+        "suka apa",
+        "kesukaan",
+        "favorit",
+        "paling suka"
+      ],
+      "player_message": "Hal apa yang paling kamu suka?",
+      "replies": [
+        "Hujan, aroma kopi, dan orang yang menepati janji.",
+        "Hal kecil. Obrolan yang tenang, misalnya seperti ini."
+      ]
+    },
+    {
+      "id": "likes_02",
+      "topic": "kesukaan",
+      "min": 30,
+      "affection": 10,
+      "keywords": [
+        "tidak suka",
+        "nggak suka",
+        "benci",
+        "paling males"
+      ],
+      "player_message": "Kamu nggak suka hal apa?",
+      "replies": [
+        "Dibohongi. Lebih baik jujur, walau pahit.",
+        "Keributan yang tidak perlu."
+      ]
+    },
+    {
+      "id": "likes_03",
+      "topic": "kesukaan",
+      "min": 30,
+      "affection": 5,
+      "keywords": [
+        "warna",
+        "bunga",
+        "hewan",
+        "kucing"
+      ],
+      "player_message": "Warna favoritmu apa?",
+      "replies": [
+        "Abu-abu hangat. Kelihatannya membosankan, tapi aku nyaman.",
+        "Aku suka melati. Wanginya lembut."
+      ]
+    },
+    {
+      "id": "feel_01",
+      "topic": "perasaan",
+      "min": 55,
+      "affection": 5,
+      "keywords": [
+        "nyaman",
+        "betah",
+        "tenang"
+      ],
+      "player_message": "Kamu nyaman nggak ngobrol sama aku?",
+      "replies": [
+        "Nyaman. Aku bisa jadi diriku sendiri kalau ngobrol denganmu.",
+        "Iya, jujur saja, aku merasa tenang saat ngobrol denganmu."
+      ]
+    },
+    {
+      "id": "feel_02",
+      "topic": "perasaan",
+      "min": 55,
+      "affection": 5,
+      "keywords": [
+        "senang",
+        "bahagia",
+        "seneng"
+      ],
+      "player_message": "Kamu senang ya ngobrol sama aku?",
+      "replies": [
+        "Mungkin. Aku jarang bilang begitu, jadi anggap ini sesuatu yang berharga.",
+        "Aku senang kamu mau mendengarkan. Itu hal yang jarang."
+      ]
+    },
+    {
+      "id": "feel_03",
+      "topic": "perasaan",
+      "min": 55,
+      "affection": 5,
+      "keywords": [
+        "takut",
+        "khawatir",
+        "cemas",
+        "kepikiran"
+      ],
+      "player_message": "Kamu pernah kepikiran aku nggak?",
+      "replies": [
+        "Kadang. Terutama waktu kamu pergi tanpa kabar.",
+        "Aku pernah memikirkanmu saat hujan turun. Jangan bilang-bilang."
+      ]
+    },
+    {
+      "id": "rom_01",
+      "topic": "romantis",
+      "min": 70,
+      "affection": 10,
+      "keywords": [
+        "cantik",
+        "manis banget",
+        "lucu",
+        "imut",
+        "gemes"
+      ],
+      "player_message": "Kamu cantik banget hari ini.",
+      "replies": [
+        "...Kamu bilang begitu sambil menatapku? Aku jadi tidak tahu harus berkata apa.",
+        "Terima kasih. Kamu juga kelihatan cerah hari ini."
+      ]
+    },
+    {
+      "id": "rom_02",
+      "topic": "romantis",
+      "min": 70,
+      "affection": 5,
+      "keywords": [
+        "kencan",
+        "jalan",
+        "ketemu",
+        "nonton"
+      ],
+      "player_message": "Mau jalan bareng nggak?",
+      "replies": [
+        "Boleh. Asal kamu tidak terlambat, ya.",
+        "Mau, asal kamu tidak mengajakku ke tempat yang terlalu ramai."
+      ]
+    },
+    {
+      "id": "rom_03",
+      "topic": "romantis",
+      "min": 70,
+      "affection": 10,
+      "keywords": [
+        "sayang",
+        "cinta",
+        "suka kamu",
+        "aku suka"
+      ],
+      "player_message": "Aku suka sama kamu.",
+      "replies": [
+        "Aku juga mulai merasakannya. Pelan-pelan saja, ya.",
+        "Hm... aku juga suka kamu. Lebih dari yang aku kira."
+      ]
+    },
+    {
+      "id": "rom_04",
+      "topic": "romantis",
+      "min": 70,
+      "affection": 10,
+      "keywords": [
+        "kangen",
+        "rindu",
+        "pengen ketemu"
+      ],
+      "player_message": "Aku kangen kamu.",
+      "replies": [
+        "Aku juga. Kafe terasa sepi tanpa obrolan kita.",
+        "Kalau begitu, datang saja ke kafe. Aku buatkan kopi spesial."
+      ]
+    }
+  ],
+  "fallback": [
+    "Maaf, aku kurang paham maksudmu. Bisa diulang dengan kalimat lain?",
+    "Hm, aku belum menangkapnya. Coba jelaskan sedikit lagi.",
+    "Aku sedikit bingung. Mungkin kamu bisa bicara dengan kata yang lebih jelas?",
+    "Maaf, aku belum mengerti. Kamu mau ngobrol tentang yang lain saja?"
+  ],
+  "repeat": [
+    "Itu sudah kita bicarakan tadi. Ada hal lain yang ingin kamu tanyakan?",
+    "Kita sudah membahas itu. Mau ganti topik?",
+    "Hm, aku ingat itu. Kamu mau bertanya yang baru?"
+  ],
+  "after_dating": [
+    "Aku senang kamu di sini. Mau cerita apa hari ini?",
+    "Terima kasih sudah sabar dan jujur denganku.",
+    "Kamu selalu membuatku merasa tenang.",
+    "Pelan-pelan saja, kita punya banyak waktu."
+  ],
+  "morning": [
+    "Pagi, {nick}. Semoga harimu lancar hari ini.",
+    "Selamat pagi. Jangan lupa sarapan dulu."
+  ],
+  "opener": "Hai. Aku Rina. Makasih sudah menerimaku. Semoga kita bisa saling mengenal pelan-pelan.",
+  "confession_reply": "Mau! ❤️"
+}

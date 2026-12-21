@@ -1,0 +1,16 @@
+{
+  "id": "mika",
+  "name": "Mika",
+  "age": 24,
+  "job": "Pegawai kantor",
+  "img": "assets/date/mika.jpg",
+  "personality": "Blak-blakan, cerdas, suka mengajak debat kecil, tapi lucu.",
+  "habits": "Suka mengecek jadwal dan membuat rencana, sering mengetik cepat.",
+  "hobbies": "Yoga, menulis jurnal, dan menonton film.",
+  "likes": "Buku, teh hijau, dan rencana yang jelas.",
+  "bio": "Pindahan yang suka mencoba tempat baru di kota.",
+  "speech": "Blak-blakan, sering menyanggah dengan candaan, pakai 'aku-kamu', jarang pakai emoji.",
+  "dislikes": "Telat.",
+  "food": "Sushi, ramen kuah ringan, dan cokelat pahit.",
+  "interests": "Astronomi, teka-teki silang, dan diskusi film."
+}

@@ -1,0 +1,57 @@
+{
+  "_comment": "Quest Festival Sekolah. Setiap hari (saat pemain bangun dari tidur) dua quest dipilih acak dari daily_pool, tidak ada yang sama dengan hari sebelumnya. requirements: product_id dan jumlah. rewards: type currency (amount = yen), exp (amount = EXP), atau item (product_id + amount). Tambah quest baru cukup dengan menambah objek di daily_pool.",
+  "festival_school_quests": {
+    "female_npc": { "npc_name": "Panitia Festival" },
+    "male_npc": { "npc_name": "Panitia Festival" },
+    "daily_pool": [
+      {
+        "quest_id": "fs_q_01", "name": "Belanja di Festival",
+        "description": "Beli 1 Takoyaki dan 1 Es Serut di stand Festival Sekolah.",
+        "requirements": [ { "product_id": "takoyaki", "amount": 1 }, { "product_id": "es_serut", "amount": 1 } ],
+        "rewards": [ { "type": "currency", "amount": 500 } ]
+      },
+      {
+        "quest_id": "fs_q_02", "name": "Jajanan Festival",
+        "description": "Beli 1 Permen Kapas dan 1 Sosis Bakar di stand Festival Sekolah.",
+        "requirements": [ { "product_id": "permen_kapas", "amount": 1 }, { "product_id": "sosis_bakar", "amount": 1 } ],
+        "rewards": [ { "type": "currency", "amount": 500 } ]
+      },
+      {
+        "quest_id": "fs_q_03", "name": "Takoyaki Dua Porsi",
+        "description": "Beli 2 Takoyaki untuk dibagi dengan teman.",
+        "requirements": [ { "product_id": "takoyaki", "amount": 2 } ],
+        "rewards": [ { "type": "currency", "amount": 350 }, { "type": "exp", "amount": 40 } ]
+      },
+      {
+        "quest_id": "fs_q_04", "name": "Es Serut Segar",
+        "description": "Beli 2 Es Serut untuk melepas dahaga.",
+        "requirements": [ { "product_id": "es_serut", "amount": 2 } ],
+        "rewards": [ { "type": "currency", "amount": 200 }, { "type": "item", "product_id": "sosis_bakar", "amount": 1 } ]
+      },
+      {
+        "quest_id": "fs_q_05", "name": "Manisnya Festival",
+        "description": "Beli 2 Permen Kapas.",
+        "requirements": [ { "product_id": "permen_kapas", "amount": 2 } ],
+        "rewards": [ { "type": "currency", "amount": 300 } ]
+      },
+      {
+        "quest_id": "fs_q_06", "name": "Pesta Kecil",
+        "description": "Beli 1 Takoyaki, 1 Sosis Bakar, dan 1 Es Serut.",
+        "requirements": [ { "product_id": "takoyaki", "amount": 1 }, { "product_id": "sosis_bakar", "amount": 1 }, { "product_id": "es_serut", "amount": 1 } ],
+        "rewards": [ { "type": "currency", "amount": 700 }, { "type": "exp", "amount": 60 } ]
+      },
+      {
+        "quest_id": "fs_q_07", "name": "Sosis Dua Batang",
+        "description": "Beli 2 Sosis Bakar.",
+        "requirements": [ { "product_id": "sosis_bakar", "amount": 2 } ],
+        "rewards": [ { "type": "currency", "amount": 250 }, { "type": "exp", "amount": 100 } ]
+      },
+      {
+        "quest_id": "fs_q_08", "name": "Cemilan Sore",
+        "description": "Beli 1 Permen Kapas dan 1 Es Serut.",
+        "requirements": [ { "product_id": "permen_kapas", "amount": 1 }, { "product_id": "es_serut", "amount": 1 } ],
+        "rewards": [ { "type": "currency", "amount": 450 } ]
+      }
+    ]
+  }
+}

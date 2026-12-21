@@ -1,0 +1,16 @@
+{
+  "id": "rina",
+  "name": "Rina",
+  "age": 25,
+  "job": "Barista",
+  "img": "assets/date/rina.jpg",
+  "personality": "Tenang, dewasa, sedikit dingin di awal, lalu hangat setelah akrab.",
+  "habits": "Bangun pagi, suka merapikan sesuatu sebelum mulai bekerja.",
+  "hobbies": "Memasak, fotografi, dan jalan-jalan sore.",
+  "likes": "Kopi, hujan, dan musik jazz.",
+  "bio": "Bekerja di kafe dekat stasiun. Jarang bicara soal dirinya, tapi perhatian.",
+  "speech": "Tenang dan rapi, kalimat pendek, jarang pakai emoji, hangat setelah akrab.",
+  "dislikes": "Orang yang suka ingkar janji.",
+  "food": "Nasi goreng pedas, sup miso, dan kue lemon.",
+  "interests": "Latte art, resep masakan baru, dan koleksi piringan hitam."
+}

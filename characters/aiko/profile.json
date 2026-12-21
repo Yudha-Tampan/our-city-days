@@ -1,0 +1,16 @@
+{
+  "id": "aiko",
+  "name": "Aiko",
+  "age": 23,
+  "job": "Desainer grafis",
+  "img": "assets/date/aiko.jpg",
+  "personality": "Ceria, manja, perhatian, sedikit jahil, dan mudah akrab.",
+  "habits": "Sering begadang sambil ngedit, suka ngemil saat nonton.",
+  "hobbies": "Membaca manga, bermain game, dan mendengarkan musik.",
+  "likes": "Makanan manis dan suasana romantis.",
+  "bio": "Pindah ke kota ini setahun lalu untuk kerja. Suka menggoda orang yang disukainya.",
+  "speech": "Santai, sering pakai 'aku-kamu', manja, suka memanggil dengan 'hehe' dan emoji hati.",
+  "dislikes": "Ditinggal tanpa kabar.",
+  "food": "Dorayaki, es krim matcha, dan roti keju.",
+  "interests": "Desain poster, anime, dan memotret kucing di jalan."
+}

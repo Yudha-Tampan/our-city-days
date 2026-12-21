@@ -1,0 +1,1905 @@
+(() => {
+  'use strict';
+
+  const W = 3840, H = 540, GROUND = 388;
+  const SW = 960, SGROUND = 440;
+
+  const STORE_DOOR_X = 0.185 * W, APT_DOOR_X = 0.337 * W, ENTRY_X = 0.337 * W;
+  const ROOM_GROUND = 460, MOM_X = 0.28 * W, BED_X = 240;
+  const INDOOR_SCALE = 1.35;
+  const SLEEP_X = 0.40;
+
+  const SLEEP_HEAD_X = 0.35;
+  const BOY_SLEEP_LEN = 0.13, BOY_SLEEP_TILT = -0.06, BOY_SLEEP_TOP = 0.2;
+  const SLEEP_LEN = 0.20;
+  const SLEEP_Y = 332;
+  const SLEEP_TILT = -0.2;
+
+  const ROOM_SOLIDS = [
+    { name: 'kasur', x0: -1, x1: 0.39, top: 340, bottom: ROOM_GROUND + 40 },
+  ];
+  const FOOT_HW = 12;
+
+  let ROOM_PRICE = 650, START_MONEY = 500, QUEST_REWARD = { money: 200, exp: 80 };
+  let CHAT_API = { enabled: false, url: 'api/chat', timeoutMs: 20000, maxChars: 700 };
+  const STORE_CART_X = 150, STORE_EXIT_X = 344;
+  const SAVE_KEY = 'ourCityDays.v3';
+
+  const FOOD_GAIN = 30, DRINK_GAIN = 35;
+  const FOOD_DECAY = 100 / 600, DRINK_DECAY = 100 / 480;
+  const LEMAS_AT = 20;
+  const ZONES = [['Jalan Utama', 0], ['Minimarket', 0.10 * W], ['Depan Apartemen', 0.31 * W],
+                 ['Area Pohon Sakura', 0.85 * W], ['Jalan Pulang', 0.93 * W]];
+  const QUESTS = [
+    'Temui Sakura-san di depan minimarket.',
+    'Beli Aqua dan Oreo di 24h Convenience, lalu berikan ke Sakura-san.',
+    'Quest selesai. Sampai jumpa!'
+  ];
+  const QUEST_LIST = [
+    { title: 'Temui Sakura-san', desc: 'Sakura-san ada di depan minimarket. Ajak bicara dia untuk mendapat quest.',
+      reward: 'Tanpa hadiah' },
+    { title: 'Antar Aqua & Oreo', desc: 'Beli Aqua dan Oreo di 24h Convenience, lalu berikan ke Sakura-san.',
+      reward: '' }
+  ];
+  let PRODUCTS = [
+    { id: 'chitato', name: 'Chitato', price: 120, cat: 'Makanan Ringan' },
+    { id: 'taro', name: 'Taro', price: 110, cat: 'Makanan Ringan' },
+    { id: 'qtela', name: 'Qtela', price: 100, cat: 'Makanan Ringan' },
+    { id: 'cheetos', name: 'Cheetos', price: 130, cat: 'Makanan Ringan' },
+    { id: 'oreo', name: 'Oreo', price: 150, cat: 'Makanan Ringan' },
+    { id: 'beng-beng', name: 'Beng-Beng', price: 80, cat: 'Makanan Ringan' },
+    { id: 'pocky', name: 'Pocky', price: 90, cat: 'Makanan Ringan' },
+    { id: 'roma', name: 'Biskuit Roma', price: 110, cat: 'Makanan Ringan' },
+    { id: 'aqua', name: 'Aqua', price: 60, cat: 'Minuman' },
+    { id: 'tehbotol', name: 'Teh Botol', price: 100, cat: 'Minuman' },
+    { id: 'pocari', name: 'Pocari Sweat', price: 180, cat: 'Minuman' },
+    { id: 'coca', name: 'Coca-Cola', price: 150, cat: 'Minuman' },
+    { id: 'milo', name: 'Milo', price: 220, cat: 'Minuman' },
+    { id: 'indomilk', name: 'Susu Kotak', price: 150, cat: 'Minuman' }
+  ];
+  let PRODUCT = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+
+  const FEST_W = 960;
+  const FEST_GROUND = 440;
+  const HOTEL1_GROUND = 456;
+  const HOTEL2_GROUND = 400;
+  const FEST_DOOR_X = 0.955 * W;
+  const FEST_NPC_X = { female_npc: 0.42, male_npc: 0.56 };
+  const FEST_NPC_KEYS = Object.keys(FEST_NPC_X);
+
+  const PIC_NAMES = ['fest', 'fpantai', 'beach', 'mall', 'hotel1', 'hotel2'];
+  const PIC_IMG = { fest: 'fest', fpantai: 'fpantai', beach: 'beach', mall: 'mall', hotel1: 'hotel1', hotel2: 'hotel2' };
+  const FP_STALLS = [{ id: 'es_kelapa_muda', at: 0.15, color: '#2fb5a0' }];
+  const BEACH_NPCS = [
+    { img: 'bnpc_m', x: 0.40, name: 'Pengunjung Pantai', lines: ['Pantainya cerah banget hari ini!', 'Enak juga duduk santai sambil lihat ombak.'] },
+    { img: 'bnpc_f', x: 0.60, name: 'Pengunjung Pantai', lines: ['Kalau haus, es kelapa muda di festival pantai segar sekali.'] }
+  ];
+  const MALL_NPCS = [
+    { img: 'guard', x: 0.36, name: 'Satpam Mall', lines: ['Selamat datang di City Mall!', 'Jaga barang bawaanmu, ya. Di dalam lagi ramai.'] }
+  ];
+  const FEST_STALLS = [
+    { id: 'takoyaki', at: 0.09, color: '#e0484f' },
+    { id: 'es_serut', at: 0.245, color: '#2f6fd6' },
+    { id: 'permen_kapas', at: 0.764, color: '#f06bb5' },
+    { id: 'sosis_bakar', at: 0.918, color: '#f5a623' }
+  ];
+  const FEST_NPC_NAME_DEFAULT = 'Panitia Festival';
+  const FEST_STATUS = { not_started: 'Belum Dimulai', in_progress: 'Sedang Berlangsung', completed: 'Selesai', claimed: 'Sudah Diklaim' };
+  let FS_PRODUCTS = [], FS_PRODUCT = {}, FS_POOL = [], FS_NPC_NAME = {};
+  let picLoc = null, festShop = null;
+  const inPic = () => picLoc !== null;
+  const productOf = id => PRODUCT[id] || FS_PRODUCT[id];
+  const itemName = id => (productOf(id) ? productOf(id).name : id);
+
+  const ANIM = {
+    idle:     { frames: ['idle'],              fps: 1,  s: 1 / 3,    breathe: true },
+    walk:     { frames: ['walk', 'walk2'],     fps: 7,  s: 1 / 3,    bob: 1 },
+    run:      { frames: ['runA', 'run1'],      fps: 11, s: 1 / 3,    bob: 1.6, lean: 0.06 },
+    jump:     { frames: ['jump'],              fps: 1,  s: 1 / 3 },
+    fall:     { frames: ['fall'],              fps: 1,  s: 1 / 3,    lean: 0.2 },
+    land:     { frames: ['crouch'],            fps: 1,  s: 0.75 / 3 },
+    crouch:   { frames: ['crouch', 'crouch2'], fps: 3,  s: 0.75 / 3 },
+    interact: { frames: ['interact'],          fps: 1,  s: 0.8 / 3 },
+    weak:     { frames: ['weak'],              fps: 1,  s: 1 / 3,    bob: 0.6 }
+  };
+  const FILES = {
+    idle: 'assets/idle.png', walk: 'assets/walk.png', walk2: 'assets/walk2.png', run1: 'assets/run1.png',
+    jump: 'assets/jump.png', crouch: 'assets/crouch.png', crouch2: 'assets/crouch2.png',
+    interact: 'assets/interact.png', npc: 'assets/npc.png',
+    street: 'assets/bg-outdoor.jpg', store: 'assets/store.jpg',
+    mom: 'assets/mom.png', sleep: 'assets/sleep_rot.png', room: 'assets/room.jpg', weak: 'assets/weak.png'
+  };
+  PRODUCTS.forEach(p => { FILES['p_' + p.id] = 'assets/products/' + p.id + '.png'; });
+  Object.assign(FILES, {
+    fest: 'assets/bg-festival.jpg', fnpc_f: 'assets/fs-npc-female.png', fnpc_m: 'assets/fs-npc-male.png',
+    street_sore: 'assets/bg-outdoor-sore.jpg', street_malam: 'assets/bg-outdoor-malam.jpg',
+    fest_sore: 'assets/bg-festival-sore.jpg', fest_malam: 'assets/bg-festival-malam.jpg'
+  });
+  Object.assign(FILES, {
+    fpantai: 'assets/bg-fest-pantai.jpg', beach: 'assets/bg-pantai.jpg',
+    bnpc_m: 'assets/beach-npc-male.png', bnpc_f: 'assets/beach-npc-female.png'
+  });
+  Object.assign(FILES, { portal_fx: 'assets/portal-effect.png' });
+  Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png' });
+  Object.assign(FILES, { hotel1: 'assets/bg-hotel-1.jpg', hotel2: 'assets/bg-hotel-2.jpg' });
+
+  Object.assign(FILES, {
+    b_idle: 'assets/boy/idle.png', b_walk: 'assets/boy/walk.png', b_runstop: 'assets/boy/runstop.png',
+    b_run1: 'assets/boy/run1.png', b_jump: 'assets/boy/jump.png', b_fall: 'assets/boy/fall.png',
+    b_crouch: 'assets/boy/crouch.png', b_interact: 'assets/boy/interact.png', b_weak: 'assets/boy/weak.png',
+    b_sleep: 'assets/boy/sleep.png'
+  });
+
+  const GIRL_FRAME = { runA: 'walk', fall: 'crouch2' };
+  const BOY_FRAME = { idle: 'b_idle', walk: 'b_walk', walk2: 'b_walk', runA: 'b_runstop', run1: 'b_run1', jump: 'b_jump',
+    fall: 'b_fall', crouch: 'b_crouch', crouch2: 'b_crouch', interact: 'b_interact', weak: 'b_weak' };
+  let charSel = 'girl';
+  try { if (localStorage.getItem('ourCityDays.char') === 'boy') charSel = 'boy'; } catch (e) {  }
+  function charFrame(k) {
+    if (charSel === 'boy') return BOY_FRAME[k] || 'b_idle';
+    return GIRL_FRAME[k] || k;
+  }
+  function setChar(c) {
+    charSel = c;
+    try { localStorage.setItem('ourCityDays.char', c); } catch (e) {  }
+    markChar();
+  }
+  function markChar() {
+    document.querySelectorAll('.char-opt').forEach(b => b.classList.toggle('on', b.dataset.char === charSel));
+  }
+  function showTitleMain(on) {
+    $('title-main').hidden = !!on;
+    $('title-char').hidden = !on;
+    $('title').classList.toggle('choosing', !!on);
+    if (on) markChar();
+  }
+
+  const $ = id => document.getElementById(id);
+  const cv = $('world'), g = cv.getContext('2d');
+  const coarse = window.matchMedia('(pointer: coarse)');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pad = n => String(n).padStart(2, '0');
+  const txt = (id, v) => { const el = $(id), s = String(v); if (el.textContent !== s) el.textContent = s; };
+  const rupiah = n => '¥' + n.toLocaleString('id-ID');
+  let S = 1, VW = 1;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(innerWidth * dpr);
+    cv.height = Math.round(innerHeight * dpr);
+    S = cv.height / H;
+    VW = cv.width / S;
+    $('rotate').hidden = !(coarse.matches && innerHeight > innerWidth);
+    document.body.classList.toggle('touch', coarse.matches);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function applyConfig(cfg) {
+    if (typeof cfg.startMoney === 'number') START_MONEY = cfg.startMoney;
+    if (typeof cfg.roomPrice === 'number') ROOM_PRICE = cfg.roomPrice;
+    if (cfg.questReward) {
+      QUEST_REWARD = { money: Number(cfg.questReward.money) || 0, exp: Number(cfg.questReward.exp) || 0 };
+    }
+    if (Array.isArray(cfg.products) && cfg.products.length) {
+      PRODUCTS = cfg.products.map(p => ({
+        id: String(p.id),
+        name: String(p.name),
+        price: Math.max(0, Math.round(Number(p.price) || 0)),
+        cat: p.category || 'Lainnya'
+      }));
+      PRODUCT = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+    }
+    if (cfg.chatApi && typeof cfg.chatApi === 'object') CHAT_API = Object.assign({}, CHAT_API, cfg.chatApi);
+    QUEST_LIST[1].reward = '¥' + QUEST_REWARD.money + ' · ' + QUEST_REWARD.exp + ' EXP';
+  }
+  function loadConfig() {
+    return fetch('config.json', { cache: 'no-store' })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(applyConfig)
+      .catch(err => console.warn('config.json tidak dimuat, memakai nilai bawaan.', err));
+  }
+
+  const IMG = {};
+  const loading = Object.entries(FILES).map(([k, src]) => new Promise(res => {
+    const im = new Image();
+    im.onload = () => { IMG[k] = im; res(); };
+    im.onerror = () => res();
+    im.src = src;
+  }));
+
+  let scene = 'title', inStore = false, shopOpen = false, bagOpen = false, fading = false;
+  let bagSel = null;
+  const BAG_SLOTS = 15;
+  let time = 420, cam = 0, dlg = null, zoneIdx = -1, autosaveT = 0;
+  let inRoom = false, sleeping = false, sleepReady = false, sleepT = 0;
+  let phoneOpen = false, phonePage = 'home', phoneTimer = 0;
+  const G = { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, inv: {}, cart: {}, owned: {}, day: 1, fsDay: 0, date: null };
+  let wasWeak = false;
+  const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
+              landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false };
+  const NPC = { x: 0.25 * W - 22, dir: 1, wait: 0, moving: false, anim: 0, face: -1, minX: 0.235 * W, maxX: 0.27 * W };
+  const req = { jump: 0, int: 0 };
+  const kb = {}, tc = {};
+  const petals = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 20 + Math.random() * 30 }));
+
+  const indoor = () => inStore || inRoom;
+  const picGround = () => (picLoc === 'hotel1' ? HOTEL1_GROUND : picLoc === 'hotel2' ? HOTEL2_GROUND : FEST_GROUND);
+  const gnd = () => (inRoom ? ROOM_GROUND : inStore ? SGROUND : inPic() ? picGround() : GROUND);
+  const worldW = () => (indoor() ? SW : inPic() ? FEST_W : W);
+  const roomLeft = () => Math.min(0, (SW - VW) / 2);
+  const roomWidth = () => Math.max(SW, VW);
+  const rx = f => roomLeft() + f * roomWidth();
+  const festLeft = () => Math.min(0, (FEST_W - VW) / 2);
+  const festWidth = () => Math.max(FEST_W, VW);
+  const fx = f => festLeft() + f * festWidth();
+
+  let actx = null;
+  function beep(kind) {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const freq = { add: 880, buy: 1320, fail: 220, quest: 660 }[kind] || 600;
+      const o = actx.createOscillator(), gn = actx.createGain();
+      o.frequency.value = freq;
+      o.connect(gn); gn.connect(actx.destination);
+      gn.gain.setValueAtTime(0.08, actx.currentTime);
+      gn.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.18);
+      o.start(); o.stop(actx.currentTime + 0.2);
+    } catch (e) {  }
+  }
+
+  const MAP = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r',
+                ShiftLeft: 'run', ShiftRight: 'run', KeyS: 'crouch', ArrowDown: 'crouch' };
+  const held = k => !!(kb[k] || tc[k]);
+
+  window.addEventListener('keydown', e => {
+    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { if (e.code === 'Escape' && !e.repeat) closePhone(); return; }
+    if (e.code === 'Escape' && !e.repeat) {
+      if (shopOpen) closeShop();
+      else if (phoneOpen) closePhone();
+      else if (scene === 'game') setScene('pause');
+      else if (scene === 'pause') setScene('game');
+      return;
+    }
+    if (MAP[e.code]) { kb[MAP[e.code]] = true; if (scene === 'game') e.preventDefault(); }
+    if (scene !== 'game') return;
+    if (e.code === 'KeyQ' && !e.repeat && !shopOpen) { toggleQuest(); return; }
+    if (phoneOpen) return;
+    if (e.code === 'Space') { if (!e.repeat) req.jump = 1; e.preventDefault(); }
+    if (e.code === 'KeyE' && !e.repeat) req.int = 1;
+    if (e.code === 'KeyB' && !e.repeat && !shopOpen) toggleBag();
+  });
+  window.addEventListener('keyup', e => { if (MAP[e.code]) kb[MAP[e.code]] = false; });
+  window.addEventListener('blur', () => { for (const k in kb) kb[k] = false; for (const k in tc) tc[k] = false; });
+
+  document.querySelectorAll('[data-k]').forEach(btn => {
+    const k = btn.dataset.k;
+    const down = e => {
+      e.preventDefault(); btn.classList.add('on');
+      if (k === 'jump') req.jump = 1;
+      else if (k === 'int') req.int = 1;
+      else tc[k] = true;
+    };
+    const up = () => { btn.classList.remove('on'); tc[k] = false; };
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointerleave', up);
+    btn.addEventListener('pointercancel', up);
+  });
+  $('dialog').addEventListener('pointerdown', () => { req.int = 1; });
+  $('prompt').addEventListener('click', () => { const p = getPrompt(); if (p) p.run(); });
+
+  function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+  function saveGame() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ x: P.x, inStore, inRoom, picLoc, G, time })); } catch (e) {  }
+  }
+  function loadGame() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (!d) return false;
+      Object.assign(G, d.G);
+      G.inv = G.inv || {}; G.cart = G.cart || {};
+      G.stage = clamp(G.stage, 0, 2);
+      G.food = clamp(typeof G.food === 'number' ? G.food : 100, 0, 100);
+      G.drink = clamp(typeof G.drink === 'number' ? G.drink : 100, 0, 100);
+      inStore = !!d.inStore; inRoom = !!d.inRoom && !inStore;
+      picLoc = inStore || inRoom ? null : (PIC_NAMES.includes(d.picLoc) ? d.picLoc : (d.inFest ? 'fest' : null));
+      G.owned = G.owned || {};
+      G.fs = normFs(G.fs);
+      G.date = normDate(G.date);
+      G.day = Math.max(1, Math.floor(Number(G.day)) || 1);
+      if (G.fsDay !== G.day) rotateFest(true);
+      sleeping = false; sleepReady = false;
+      P.x = clamp(d.x, 0, worldW() - P.w);
+      P.y = gnd() - P.h; P.vy = 0; P.ground = true;
+      time = d.time;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function setScene(s) {
+    if (s !== 'game' && shopOpen) closeShop();
+    if (s !== 'game' && phoneOpen) closePhone(true);
+    scene = s;
+    $('title').hidden = s !== 'title';
+    if (s === 'title') showTitleMain(false);
+    $('pause').hidden = s !== 'pause';
+    $('hud').hidden = s === 'title';
+    $('mobile').hidden = s !== 'game';
+    $('btn-cont').disabled = !hasSave();
+    if (s === 'pause') saveGame();
+    updateStoreUI();
+  }
+
+  function toast(text) {
+    const d = document.createElement('div');
+    d.className = 'toast';
+    d.textContent = text;
+    $('toasts').appendChild(d);
+    setTimeout(() => d.remove(), 3100);
+  }
+  function showZone(name) {
+    const el = $('zone');
+    el.textContent = name;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+  function say(name, lines, cb) {
+    dlg = { name, lines, i: 0, t: 0, cb };
+    $('dialog').hidden = false;
+    $('dl-name').textContent = name;
+    $('dl-name').hidden = !name;
+    $('dl-text').textContent = '';
+  }
+  function closeDialog() { hideChoices(); dlg = null; $('dialog').hidden = true; }
+  function ask(name, lines, options) {
+    dlg = { name, lines, i: 0, t: 0, options };
+    $('dialog').hidden = false;
+    $('dl-name').textContent = name;
+    $('dl-name').hidden = !name;
+    $('dl-text').textContent = '';
+    hideChoices();
+  }
+  function hideChoices() { const box = $('choices'); box.hidden = true; box.classList.remove('armed'); box.innerHTML = ''; }
+  function showChoices(options) {
+    dlg.waiting = true;
+    const box = $('choices');
+    box.innerHTML = '';
+    options.forEach(opt => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('click', () => {
+        if (!box.classList.contains('armed')) return;
+        closeDialog(); opt.run();
+      });
+      box.appendChild(b);
+    });
+    box.classList.remove('armed');
+    box.hidden = false;
+
+    setTimeout(() => { if (!box.hidden) box.classList.add('armed'); }, 700);
+  }
+  function addExp(n) {
+    G.exp += n;
+    while (G.exp >= G.level * 100) { G.exp -= G.level * 100; G.level++; toast('Level Up! Lv ' + G.level); }
+  }
+  function fadeTo(fn) {
+    if (fading) return;
+    fading = true;
+    $('fade').classList.add('on');
+    setTimeout(() => {
+      fn();
+      $('fade').classList.remove('on');
+      setTimeout(() => { fading = false; }, 350);
+    }, 350);
+  }
+
+  function take(id, n) {
+    G.inv[id] = (G.inv[id] || 0) - n;
+    if (G.inv[id] <= 0) delete G.inv[id];
+  }
+  function addItem(id, n) { G.inv[id] = (G.inv[id] || 0) + n; }
+
+  const bagUsed = () => Object.values(G.inv).filter(q => q > 0).length;
+
+  function bagFullFor(ids) {
+    const fresh = new Set(ids.filter(id => !(G.inv[id] > 0)));
+    return bagUsed() + fresh.size > BAG_SLOTS;
+  }
+  const bagFullMsg = () => 'Tas penuh (' + bagUsed() + '/' + BAG_SLOTS + ' slot). Makan atau keluarkan barang dulu.';
+  const itemImg = id => PRODUCT[id] ? 'assets/products/' + id + '.png' : (FS_PRODUCT[id] ? FS_PRODUCT[id].img : '');
+
+  function talkNPC() {
+    NPC.face = (P.x + P.w / 2) < (NPC.x + 22) ? -1 : 1;
+    if (G.stage === 0) {
+      say('Sakura', ['Hai! Kamu anak baru di sekitar sini, ya? Aku Sakura.',
+                     'Bisa tolong belikan aku Aqua dan Oreo di 24h Convenience? Setelah itu bawa ke sini ya.'],
+          () => { G.stage = 1; beep('quest'); toast('Quest baru: beli Aqua dan Oreo'); });
+    } else if (G.stage === 1) {
+      if ((G.inv.aqua || 0) >= 1 && (G.inv.oreo || 0) >= 1) {
+        say('Sakura', ['Wah, Aqua dan Oreo! Makasih ya.', 'Ini hadiah kecil untukmu.'], () => {
+          take('aqua', 1); take('oreo', 1);
+          G.stage = 2; G.money += QUEST_REWARD.money; addExp(QUEST_REWARD.exp);
+          beep('buy'); toast('Quest selesai! +' + QUEST_REWARD.exp + ' EXP, +¥' + QUEST_REWARD.money);
+        });
+      } else say('Sakura', ['Aku masih menunggu Aqua dan Oreo, ya. Belilah di 24h Convenience.']);
+    } else say('Sakura', ['Terima kasih sudah membantuku hari ini. Jaga dirimu!']);
+  }
+
+  const freshFs = () => ({ female_npc: { status: 'not_started', progress: {}, questId: null }, male_npc: { status: 'not_started', progress: {}, questId: null } });
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let lastQuestHtml = '';
+
+  function normFs(raw) {
+    const base = freshFs();
+    if (!raw || typeof raw !== 'object') return base;
+    for (const k of Object.keys(base)) {
+      const s = raw[k];
+      if (!s || !FEST_STATUS[s.status]) continue;
+      base[k].status = s.status;
+      base[k].questId = typeof s.questId === 'string' ? s.questId : null;
+      const pr = s.progress && typeof s.progress === 'object' ? s.progress : {};
+      for (const id in pr) base[k].progress[id] = Math.max(0, Math.round(Number(pr[id]) || 0));
+    }
+    return base;
+  }
+  function festQuestDone(key) {
+    const q = questOf(key), pr = G.fs[key].progress;
+    return !!q && q.requirements.every(r => (pr[r.product_id] || 0) >= r.amount);
+  }
+  function rewardLabel(r) {
+    if (r.type === 'currency') return rupiah(r.amount);
+    if (r.type === 'exp') return r.amount + ' EXP';
+    if (r.type === 'item') return r.amount + '× ' + itemName(r.product_id);
+    return '';
+  }
+  function progressText(key) {
+    const q = questOf(key), pr = G.fs[key].progress;
+    return 'Progres: ' + q.requirements.map(r => itemName(r.product_id) + ' ' + Math.min(r.amount, pr[r.product_id] || 0) + '/' + r.amount).join(', ') + '.';
+  }
+
+  function questProgress(id, qty) {
+    for (const key of FEST_NPC_KEYS) {
+      const st = G.fs[key], q = questOf(key);
+      if (!q || st.status !== 'in_progress') continue;
+      const r = q.requirements.find(x => x.product_id === id);
+      if (!r) continue;
+      st.progress[id] = Math.min(r.amount, (st.progress[id] || 0) + qty);
+      if (festQuestDone(key)) {
+        st.status = 'completed'; beep('quest');
+        toast('Quest selesai: ' + q.name + '! Ambil hadiah dari ' + q.npc + ' atau lewat HP.');
+      }
+    }
+  }
+  function acceptFest(key) {
+    const st = G.fs[key], q = questOf(key);
+    if (!q || st.status !== 'not_started') return;
+    st.status = 'in_progress'; st.progress = {};
+    beep('quest'); toast('Quest baru: ' + q.name);
+    saveGame();
+  }
+  function claimFest(key) {
+    const st = G.fs[key], q = questOf(key);
+    if (!q) return;
+    if (st.status === 'claimed') return toast('Hadiah quest ini sudah diklaim.');
+    if (st.status !== 'completed') return toast('Quest ini belum selesai.');
+    if (bagFullFor(q.rewards.filter(r => r.type === 'item' && r.product_id).map(r => r.product_id))) {
+      beep('fail'); return toast('Tas penuh. Kosongkan slot dulu untuk menerima hadiah barang.');
+    }
+    st.status = 'claimed';
+    const got = [];
+    for (const r of q.rewards) {
+      if (r.type === 'currency') G.money += r.amount;
+      else if (r.type === 'exp') addExp(r.amount);
+      else if (r.type === 'item' && r.product_id) addItem(r.product_id, r.amount);
+      else continue;
+      got.push(rewardLabel(r));
+    }
+    beep('buy');
+    toast('Hadiah diterima: ' + (got.join(', ') || '-') + '!');
+    renderBag(); renderQuest(); saveGame();
+  }
+
+  function talkFest(key) {
+    const q = questOf(key), st = G.fs[key];
+    if (!q) return say(FEST_NPC_NAME_DEFAULT, ['Tugas hari ini belum siap. Coba lagi nanti ya.']);
+    const who = q.npc;
+    if (st.status === 'not_started') {
+      const reward = q.rewards.map(rewardLabel).filter(Boolean).join(' dan ');
+      ask(who, ['Selamat datang di Festival Sekolah! Stand-stand di sini menjual jajanan khas festival.',
+        q.name + ': ' + q.description + (reward ? ' Hadiahnya ' + reward + '.' : '')], [
+        { label: 'Baik, saya terima tugasnya.', run: () => { acceptFest(key); say(who, ['Terima kasih! Selamat bersenang-senang di festival.']); } },
+        { label: 'Nanti saja.', run: () => say(who, ['Baik, mampir lagi ya kalau sudah siap.']) }
+      ]);
+    } else if (st.status === 'in_progress') {
+      say(who, ['Tugasnya masih berjalan. ' + progressText(key)]);
+    } else if (st.status === 'completed') {
+      say(who, ['Wah, semua syaratnya sudah lengkap! Ini hadiahmu.'], () => claimFest(key));
+    } else {
+      say(who, ['Terima kasih sudah ikut meramaikan festival! Nikmati harimu.']);
+    }
+  }
+
+  function festQuestHtml() {
+    let html = '';
+    for (const key of FEST_NPC_KEYS) {
+      const q = questOf(key), st = G.fs[key];
+      if (!q) continue;
+      const total = q.requirements.reduce((s, r) => s + r.amount, 0);
+      const have = q.requirements.reduce((s, r) => s + Math.min(r.amount, st.progress[r.product_id] || 0), 0);
+      const pct = total ? Math.round(have / total * 100) : 0;
+      const reqs = q.requirements.map(r => {
+        const n = Math.min(r.amount, st.progress[r.product_id] || 0), ok = n >= r.amount;
+        return '<li class="' + (ok ? 'ok' : '') + '"><span class="chk">' + (ok ? '✓' : '') + '</span>' +
+          '<span class="rn">' + esc(itemName(r.product_id)) + '</span><b>' + n + '/' + r.amount + '</b></li>';
+      }).join('');
+      const reward = q.rewards.map(rewardLabel).filter(Boolean).join(' · ') || '-';
+      const claim = st.status === 'completed' ? '<button type="button" class="fsq-claim" data-fs-claim="' + key + '">Klaim Hadiah</button>' : '';
+      html += '<article class="fsq st-' + st.status + '">' +
+        '<header class="fsq-top"><div><b>' + esc(q.name) + '</b><small>Pemberi quest: ' + esc(q.npc) + '</small></div>' +
+        '<span class="fsq-status">' + FEST_STATUS[st.status] + '</span></header>' +
+        (q.description ? '<p class="fsq-desc">' + esc(q.description) + '</p>' : '') +
+        '<ul class="fsq-req">' + reqs + '</ul>' +
+        '<div class="fsq-prog"><div class="fsq-bar"><div class="fsq-fill" style="width:' + pct + '%"></div></div><span>' + pct + '%</span></div>' +
+        '<div class="fsq-foot"><span class="fsq-reward">Hadiah: ' + esc(reward) + '</span>' + claim + '</div>' +
+        '</article>';
+    }
+    if (!html) return '';
+    return '<section class="fsq-wrap"><div class="fsq-title">🎪 Festival School Quest · Hari ' + G.day + '</div>' + html + '</section>';
+  }
+
+  function stallOf(id) { return FEST_STALLS.find(s => s.id === id) || { color: '#ff8fc0' }; }
+  function openFestShop(id) {
+    const p = FS_PRODUCT[id];
+    if (!inPic() || fading || shopOpen) return;
+    if (!p) { beep('fail'); return toast('Stand ini belum tersedia.'); }
+    festShop = { id, qty: 1 };
+    shopOpen = true;
+    $('fest-shop').style.setProperty('--stall', stallOf(id).color);
+    $('fs-msg').textContent = ''; $('fs-msg').className = 'fs-msg';
+    $('fest-shop').hidden = false;
+    $('mobile').hidden = true;
+    document.body.classList.add('shop-open');
+    renderFestShop();
+  }
+  function renderFestShop() {
+    if (!festShop) return;
+    const p = FS_PRODUCT[festShop.id];
+    if (!p) return;
+    const img = $('fs-img');
+    if (img.getAttribute('src') !== p.img) img.src = p.img;
+    img.alt = p.name;
+    txt('fs-name', p.name);
+    txt('fs-price', rupiah(p.price));
+    txt('fs-n', festShop.qty);
+    const total = p.price * festShop.qty;
+    txt('fs-total', rupiah(total));
+    txt('fs-saldo', rupiah(G.money));
+    txt('fs-sisa', total > G.money ? 'Kurang ' + rupiah(total - G.money) : rupiah(G.money - total));
+  }
+  function changeFestQty(d) {
+    if (!festShop) return;
+    festShop.qty = clamp(festShop.qty + d, 1, 20);
+    beep('add'); renderFestShop();
+  }
+  function festFeedback(kind, msg) {
+    const card = $('fest-shop');
+    card.classList.remove('ok', 'fail'); void card.offsetWidth; card.classList.add(kind);
+    const m = $('fs-msg'); m.textContent = msg; m.className = 'fs-msg ' + kind;
+  }
+  function buyFest() {
+    if (!festShop) return;
+    const p = FS_PRODUCT[festShop.id], qty = festShop.qty, total = p.price * qty;
+    if (bagFullFor([p.id])) {
+      beep('fail');
+      festFeedback('fail', bagFullMsg());
+      return toast('Tas penuh, ' + p.name + ' tidak bisa dibeli.');
+    }
+    if (total > G.money) {
+      beep('fail');
+      festFeedback('fail', 'Saldo tidak cukup. Kurang ' + rupiah(total - G.money) + '.');
+      return toast('Saldo tidak mencukupi untuk membeli ' + p.name + '.');
+    }
+    G.money -= total;
+    addItem(p.id, qty);
+    questProgress(p.id, qty);
+    beep('buy');
+    festFeedback('ok', 'Berhasil! ' + p.name + ' x' + qty + ' masuk tas.');
+    toast('Pembelian berhasil: ' + p.name + ' x' + qty);
+    renderFestShop(); renderBag(); saveGame();
+  }
+
+  function picPrompt(pc) {
+    let best = null;
+    const offer = (d, lim, p) => { if (d < lim && (!best || d < best.d)) best = { d, p }; };
+    if (picLoc === 'fest') {
+      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Kembali Pulang', run: picBack });
+      offer(Math.abs(pc - fx(0.98)), 60, { label: 'Festival Pantai', run: festToPantai });
+      for (const s of FEST_STALLS) {
+        if (!FS_PRODUCT[s.id]) continue;
+        offer(Math.abs(pc - fx(s.at)), 70, { label: 'Buka ' + itemName(s.id), run: () => openFestShop(s.id) });
+      }
+      for (const key of FEST_NPC_KEYS) offer(Math.abs(pc - fx(FEST_NPC_X[key])), 90, { label: 'Bicara', run: () => talkFest(key) });
+    } else if (picLoc === 'fpantai') {
+      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Festival Sekolah', run: pantaiToFest });
+      offer(Math.abs(pc - fx(0.98)), 60, { label: 'Pantai', run: pantaiToBeach });
+      for (const s of FP_STALLS) {
+        if (!FS_PRODUCT[s.id]) continue;
+        offer(Math.abs(pc - fx(s.at)), 70, { label: 'Beli ' + itemName(s.id), run: () => openFestShop(s.id) });
+      }
+    } else if (picLoc === 'beach') {
+      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Festival Pantai', run: beachToPantai });
+      offer(Math.abs(pc - fx(0.98)), 60, { label: 'City Mall', run: beachToMall });
+      BEACH_NPCS.forEach((n, i) => offer(Math.abs(pc - fx(n.x)), 90, { label: 'Bicara', run: () => talkBeach(i) }));
+    } else if (picLoc === 'mall') {
+      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Pantai', run: mallToBeach });
+      MALL_NPCS.forEach((n, i) => offer(Math.abs(pc - fx(n.x)), 90, { label: 'Bicara', run: () => talkMall(i) }));
+      offer(Math.abs(pc - fx(0.5)), 70, { label: 'Masuk Hotel', run: mallToHotel });
+    } else if (picLoc === 'hotel1') {
+      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Keluar Mall', run: hotelToMall });
+      offer(Math.abs(pc - fx(0.98)), 60, { label: 'Lantai 2', run: hotelUp });
+    } else if (picLoc === 'hotel2') {
+      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Lantai 1', run: hotelDown });
+    }
+    return best ? best.p : null;
+  }
+
+  function goPic(loc, spawn, zone, msg) {
+    closeShop();
+    fadeTo(() => {
+      picLoc = loc; inStore = false; inRoom = false;
+      P.x = fx(spawn); P.vx = 0; P.vy = 0; P.y = picGround() - P.h; P.ground = true;
+      cam = 0; zoneIdx = -1;
+      if (zone) showZone(zone);
+      if (msg) toast(msg);
+      updateStoreUI();
+    });
+  }
+  function enterFest() { goPic('fest', 0.0, 'Festival Sekolah', 'Selamat datang di Festival Sekolah!'); }
+  function festToPantai() { goPic('fpantai', 0.0, 'Festival Pantai', 'Selamat datang di Festival Pantai!'); }
+  function pantaiToFest() { goPic('fest', 0.96, 'Festival Sekolah', null); }
+  function pantaiToBeach() { goPic('beach', 0.0, 'Pantai', null); }
+  function beachToPantai() { goPic('fpantai', 0.96, 'Festival Pantai', null); }
+  function beachToMall() { goPic('mall', 0.0, 'City Mall', null); }
+  function mallToBeach() { goPic('beach', 0.96, 'Pantai', null); }
+  function mallToHotel() { goPic('hotel1', 0.1, 'Hotel Lantai 1', null); }
+  function hotelToMall() { goPic('mall', 0.86, 'City Mall', null); }
+
+  let elevBusy = false;
+  function elevatorTo(loc, spawn, zone, dir) {
+    if (elevBusy || fading) return;
+    elevBusy = true;
+    $('elevator-img').src = dir === 'up' ? 'assets/elevator-up.jpg' : 'assets/elevator-down.jpg';
+    $('elevator').hidden = false;
+    setTimeout(() => {
+      $('elevator').hidden = true;
+      elevBusy = false;
+      goPic(loc, spawn, zone, null);
+    }, 3000);
+  }
+  function hotelUp() { elevatorTo('hotel2', 0.1, 'Hotel Lantai 2', 'up'); }
+  function hotelDown() { elevatorTo('hotel1', 0.84, 'Hotel Lantai 1', 'down'); }
+  function festToStreet() {
+    closeShop();
+    fadeTo(() => {
+      picLoc = null;
+      P.x = ENTRY_X + 80; P.vx = 0; P.vy = 0; P.y = GROUND - P.h; P.ground = true;
+      zoneIdx = -1;
+      updateStoreUI();
+    });
+  }
+  function picBack() {
+    if (picLoc === 'fest') festToStreet();
+    else if (picLoc === 'fpantai') pantaiToFest();
+    else if (picLoc === 'beach') beachToPantai();
+    else if (picLoc === 'mall') mallToBeach();
+    else if (picLoc === 'hotel1') hotelToMall();
+    else if (picLoc === 'hotel2') hotelDown();
+  }
+  function picBackLabel() {
+    return { fest: 'Kembali Pulang', fpantai: 'Festival Sekolah', beach: 'Festival Pantai', mall: 'Pantai', hotel1: 'Keluar Mall', hotel2: 'Lantai 1' }[picLoc] || 'Keluar';
+  }
+  function talkBeach(i) { const n = BEACH_NPCS[i]; say(n.name, n.lines); }
+  function talkMall(i) { const n = MALL_NPCS[i]; say(n.name, n.lines); }
+  function roundRectPath(x, y, w, h, r) {
+    g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function drawFestSign() {
+    const x = FEST_DOOR_X, bw = 230, bh = 58, top = GROUND - 205, bx = x - bw / 2;
+    g.save();
+    g.fillStyle = '#8a5a3a';
+    g.fillRect(bx + 14, top + bh - 4, 9, GROUND - top - bh + 4);
+    g.fillRect(bx + bw - 23, top + bh - 4, 9, GROUND - top - bh + 4);
+    g.beginPath(); roundRectPath(bx, top, bw, bh, 14);
+    const grd = g.createLinearGradient(0, top, 0, top + bh);
+    grd.addColorStop(0, '#ff9fd0'); grd.addColorStop(1, '#ff6fb1');
+    g.fillStyle = grd; g.fill();
+    g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
+    g.fillStyle = '#fff'; g.font = '800 22px system-ui, -apple-system, "Segoe UI", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('Festival Sekolah ›', x, top + bh / 2 + 1);
+    g.restore();
+  }
+
+  function applyFestProducts(cfg) {
+    const list = cfg && cfg.festival_school && Array.isArray(cfg.festival_school.products) ? cfg.festival_school.products : [];
+    FS_PRODUCTS = list.map(p => ({
+      id: String(p.id), name: String(p.name), price: Math.max(0, Math.round(Number(p.price) || 0)),
+      cat: p.category || 'Makanan', img: 'assets/products/fs/' + p.image
+    }));
+    FS_PRODUCT = Object.fromEntries(FS_PRODUCTS.map(p => [p.id, p]));
+  }
+  function applyFestQuests(cfg) {
+    const src = (cfg && cfg.festival_school_quests) || {};
+    FS_NPC_NAME = {};
+    for (const key of FEST_NPC_KEYS) FS_NPC_NAME[key] = String((src[key] && src[key].npc_name) || FEST_NPC_NAME_DEFAULT);
+    FS_POOL = (Array.isArray(src.daily_pool) ? src.daily_pool : []).map(q => ({
+      id: String(q.quest_id), name: String(q.name || 'Quest'), description: String(q.description || ''),
+      requirements: (q.requirements || []).map(r => ({ product_id: String(r.product_id), amount: Math.max(1, Math.round(Number(r.amount) || 1)) })),
+      rewards: (q.rewards || []).map(r => ({ type: String(r.type), amount: Number(r.amount) || 0, product_id: r.product_id ? String(r.product_id) : null }))
+    })).filter(q => q.requirements.length);
+  }
+
+  function mulberry32(a) {
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function questOf(key) {
+    const st = G.fs && G.fs[key];
+    const q = st && st.questId ? FS_POOL.find(x => x.id === st.questId) : null;
+    return q ? Object.assign({}, q, { npc: FS_NPC_NAME[key] || FEST_NPC_NAME_DEFAULT }) : null;
+  }
+
+  function rotateFest(silent) {
+    if (!FS_POOL.length) return;
+    const prevIds = FEST_NPC_KEYS.map(k => G.fs[k].questId).filter(Boolean);
+    const used = new Set();
+    for (const key of FEST_NPC_KEYS) if (G.fs[key].status === 'completed' && questOf(key)) used.add(G.fs[key].questId);
+    let expired = false;
+    for (const key of FEST_NPC_KEYS) {
+      const st = G.fs[key];
+      if (st.status === 'completed' && questOf(key)) continue;
+      let cands = FS_POOL.filter(q => !used.has(q.id) && !prevIds.includes(q.id));
+      if (!cands.length) cands = FS_POOL.filter(q => !used.has(q.id));
+      if (!cands.length) cands = FS_POOL;
+      const rng = mulberry32(G.day * 7919 + (key === 'male_npc' ? 104729 : 0));
+      const pick = cands[Math.floor(rng() * cands.length)];
+      if (st.status === 'in_progress') expired = true;
+      used.add(pick.id);
+      st.questId = pick.id; st.status = 'not_started'; st.progress = {};
+    }
+    G.fsDay = G.day;
+    if (!silent) {
+      if (expired) toast('Quest kemarin belum selesai dan sudah berakhir.');
+      toast('Hari ke-' + G.day + ': quest festival baru sudah tersedia!');
+    }
+  }
+  function loadFestival() {
+    const get = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    return Promise.all([
+      get('festival-products.json').then(applyFestProducts).catch(err => console.warn('festival-products.json tidak dimuat.', err)),
+      get('festival-quests.json').then(applyFestQuests).catch(err => console.warn('festival-quests.json tidak dimuat.', err))
+    ]);
+  }
+
+  $('phone-quest-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-fs-claim]');
+    if (b) claimFest(b.dataset.fsClaim);
+  });
+  $('fs-inc').addEventListener('click', () => changeFestQty(1));
+  $('fs-dec').addEventListener('click', () => changeFestQty(-1));
+  $('fs-buy').addEventListener('click', buyFest);
+  $('fs-back').addEventListener('click', closeShop);
+
+  function talkMom() {
+    NPC.face = 1;
+    if (!G.owned.room) ask('Bu Hana', ['Selamat datang di Gedung Sakura! Kamu pasti penghuni baru di sekitar sini, ya?',
+      'Aku punya satu kamar kosong yang nyaman, lengkap dengan kasur dan meja belajar. Mau lihat-lihat?'], menuOptions());
+    else ask('Bu Hana', ['Halo lagi! Kamarmu masih rapi kok. Mau masuk ke sana?'], [
+      { label: 'Iya, saya masuk dulu.', run: enterBuilding },
+      { label: 'Nanti saja.', run: () => say('Bu Hana', ['Baik, jaga dirimu ya!']) }
+    ]);
+  }
+  function menuOptions() {
+    return [
+      { label: 'Saya ingin membeli kamar.', run: buyRoomFlow },
+      { label: 'Berapa harga kamarnya?', run: priceFlow },
+      { label: 'Nanti saja.', run: () => say('Bu Hana', ['Baik, kapan-kapan saja ya. Hati-hati di jalan!']) }
+    ];
+  }
+  function priceFlow() {
+    ask('Bu Hana', ['Harganya ¥' + ROOM_PRICE + ', sekali bayar.',
+      'Itu sudah termasuk akses gedung dan kamar ini selamanya. Bagaimana?'], menuOptions());
+  }
+  function buyRoomFlow() {
+    if (G.owned.room) return say('Bu Hana', ['Kamu sudah punya kamar di sini kok. Silakan masuk kapan saja.']);
+    ask('Bu Hana', ['Baik! Harga kamarnya ¥' + ROOM_PRICE + ', sekali bayar dan milikmu selamanya.',
+      'Mau langsung dibayar sekarang?'], [
+      { label: 'Ya, saya bayar.', run: payRoom },
+      { label: 'Tunggu dulu.', run: () => say('Bu Hana', ['Tentu, pikirkan dulu ya.']) }
+    ]);
+  }
+  function payRoom() {
+    if (G.owned.room) return say('Bu Hana', ['Kamarmu sudah lunas, tidak ada biaya lagi.']);
+    if (G.money < ROOM_PRICE) {
+      beep('fail');
+      toast('Uangmu belum mencukupi (¥' + ROOM_PRICE + ').');
+      return say('Bu Hana', ['Hmm, uangmu sepertinya belum cukup. Kumpulkan dulu ya.']);
+    }
+    G.money -= ROOM_PRICE;
+    G.owned.room = true;
+    beep('buy');
+    toast('Kamar berhasil dibeli! Pintu gedung sekarang bisa dimasuki.');
+    saveGame();
+    say('Bu Hana', ['Terima kasih! Kamarmu sudah siap. Ini kuncinya, selamat menempati ya.']);
+  }
+  function enterBuilding() {
+    if (!G.owned.room) {
+      beep('fail');
+      return toast('Kamu harus membeli kamar terlebih dahulu.');
+    }
+    fadeTo(() => {
+      inRoom = true; inStore = false;
+      P.x = rx(0.4); P.vx = 0; P.vy = 0; P.y = ROOM_GROUND - P.h; P.ground = true;
+      cam = 0; zoneIdx = -1;
+      showZone('Gedung Sakura');
+      updateStoreUI();
+    });
+  }
+  function exitRoom() {
+    fadeTo(() => {
+      inRoom = false;
+      P.x = ENTRY_X - 60; P.vx = 0; P.vy = 0; P.y = GROUND - P.h; P.ground = true;
+      zoneIdx = -1;
+      updateStoreUI();
+    });
+  }
+  function startSleep() {
+    fadeTo(() => {
+      sleeping = true; sleepReady = false; sleepT = 0;
+      P.vx = 0; P.vy = 0;
+      $('sleep-ui').hidden = false;
+    });
+  }
+  function wakeUp() {
+    fadeTo(() => {
+      sleeping = false; sleepReady = false;
+      $('sleep-ui').hidden = true;
+      P.x = rx(0.4); P.vx = 0; P.vy = 0; P.y = ROOM_GROUND - P.h; P.ground = true;
+      P.stam = 100;
+      time = 6 * 60 + 30;
+      G.day++; rotateFest(false);
+      dateMorning();
+      toast('Selamat pagi! Kamu sudah bangun dan merasa segar.');
+      saveGame();
+    });
+  }
+
+  function enterStore() {
+    fadeTo(() => {
+      inStore = true;
+      P.x = 360; P.vx = 0; P.vy = 0; P.y = SGROUND - P.h; P.ground = true;
+      cam = 0; zoneIdx = -1;
+      showZone('24h Convenience');
+      toast('Selamat datang di 24h Convenience!');
+      updateStoreUI();
+    });
+  }
+  function exitStore() {
+    closeShop();
+    fadeTo(() => {
+      inStore = false;
+      P.x = STORE_DOOR_X - 40; P.vx = 0; P.vy = 0; P.y = GROUND - P.h; P.ground = true;
+      zoneIdx = -1;
+      updateStoreUI();
+    });
+  }
+  function updateStoreUI() {
+    $('btn-exit').hidden = !((indoor() || inPic()) && scene === 'game');
+    $('btn-exit').textContent = inRoom ? 'Keluar Gedung' : inPic() ? picBackLabel() : 'Keluar Toko';
+  }
+
+  function openShop() {
+    if (!inStore || fading) return;
+    shopOpen = true;
+    $('shop').classList.add('open');
+    $('mobile').hidden = true;
+    document.body.classList.add('shop-open');
+    renderShop();
+  }
+  function closeShop() {
+    shopOpen = false;
+    festShop = null; $('fest-shop').hidden = true;
+    $('shop').classList.remove('open');
+    $('mobile').hidden = scene !== 'game';
+    document.body.classList.remove('shop-open');
+    saveGame();
+  }
+  function cartTotal() {
+    return Object.entries(G.cart).reduce((s, [id, q]) => s + PRODUCT[id].price * q, 0);
+  }
+  function changeCart(id, delta) {
+    const q = clamp((G.cart[id] || 0) + delta, 0, 99);
+    if (q === 0) delete G.cart[id]; else G.cart[id] = q;
+    beep('add');
+    renderShop();
+  }
+  function renderShop() {
+    const list = $('shop-list');
+    let html = '';
+    for (const cat of [...new Set(PRODUCTS.map(p => p.cat))]) {
+      html += '<h3 class="cat">' + cat + '</h3>';
+      for (const p of PRODUCTS.filter(x => x.cat === cat)) {
+        const q = G.cart[p.id] || 0;
+        html += '<div class="item' + (q ? ' picked' : '') + '">' +
+          '<img src="assets/products/' + p.id + '.png" alt="' + p.name + '">' +
+          '<div class="meta"><b>' + p.name + '</b><span>' + rupiah(p.price) + '</span></div>' +
+          '<div class="qty"><button data-act="dec" data-id="' + p.id + '" aria-label="Kurangi">−</button>' +
+          '<span class="n">' + q + '</span>' +
+          '<button data-act="inc" data-id="' + p.id + '" aria-label="Tambah">+</button></div></div>';
+      }
+    }
+    list.innerHTML = html;
+    const total = cartTotal();
+    txt('shop-saldo', rupiah(G.money));
+    txt('shop-total', rupiah(total));
+    txt('shop-sisa', total > G.money ? 'Kurang ' + rupiah(total - G.money) : rupiah(G.money - total));
+    $('shop-pay').disabled = total === 0 || total > G.money || bagFullFor(Object.keys(G.cart).filter(id => G.cart[id] > 0));
+    $('shop-clear').disabled = total === 0;
+  }
+  function pay() {
+    const total = cartTotal();
+    if (total === 0) { beep('fail'); return toast('Keranjang masih kosong.'); }
+    if (total > G.money) { beep('fail'); return toast('Saldo tidak cukup untuk pembelian ini.'); }
+    if (bagFullFor(Object.keys(G.cart).filter(id => G.cart[id] > 0))) { beep('fail'); return toast(bagFullMsg()); }
+    G.money -= total;
+    for (const [id, q] of Object.entries(G.cart)) { addItem(id, q); questProgress(id, q); }
+    G.cart = {};
+    beep('buy');
+    toast('Pembelian berhasil! Barang masuk tas.');
+    renderShop(); renderBag(); saveGame();
+  }
+
+  const PORTAL_MS = 900, PORTAL_ANCHOR = 0.88;
+  const PORTAL_DESTS = [
+    { id: 'street', name: 'Kembali Pulang', tag: 'Jalan depan gedung', base: 'street' },
+    { id: 'fest', name: 'Festival Sekolah', tag: 'Tempat festival sekolah', base: 'fest' },
+    { id: 'fpantai', name: 'Festival Pantai', tag: 'Stand es kelapa muda', base: 'fpantai' },
+    { id: 'beach', name: 'Pantai', tag: 'Pantai dengan pengunjung', base: 'beach' },
+    { id: 'mall', name: 'City Mall', tag: 'Depan City Mall', base: 'mall' }
+  ];
+  let portalFx = null;
+  const portalBusy = () => !!portalFx && performance.now() - portalFx.t < PORTAL_MS;
+  function startPortalFx() { portalFx = { x: P.x + P.w / 2, y: P.y + P.h, t: performance.now() }; }
+  function drawPortalFx() {
+    const im = IMG.portal_fx;
+    if (!portalFx || !im) return;
+    const k = (performance.now() - portalFx.t) / PORTAL_MS;
+    if (k >= 1) { portalFx = null; return; }
+    const a = k < 0.2 ? k / 0.2 : k > 0.7 ? (1 - k) / 0.3 : 1;
+    const dh = 300, dw = dh * im.naturalWidth / im.naturalHeight;
+    g.save();
+    g.globalAlpha = a;
+    g.drawImage(im, portalFx.x - dw / 2, portalFx.y - dh * PORTAL_ANCHOR, dw, dh);
+    g.restore();
+  }
+
+  function portalPlace(dest) {
+    const street = dest === 'street', d = PORTAL_DESTS.find(x => x.id === dest);
+    picLoc = street ? null : dest;
+    inStore = false; inRoom = false;
+    P.x = street ? ENTRY_X + 80 : fx(0.5) - P.w / 2;
+    P.vx = 0; P.vy = 0; P.y = (street ? GROUND : picGround()) - P.h; P.ground = true;
+    cam = 0; zoneIdx = -1;
+    if (!street) showZone(d.name);
+    updateStoreUI();
+  }
+  function portalTo(dest) {
+    if (portalBusy() || fading || sleeping || dlg || shopOpen) return;
+    if (indoor()) { beep('fail'); return toast('Portal hanya bisa dipakai di luar ruangan.'); }
+    if ((picLoc || 'street') === dest) return toast('Kamu sudah di sini.');
+    closePhone();
+    startPortalFx();
+    fadeTo(() => { portalPlace(dest); startPortalFx(); });
+  }
+  function renderPortal() {
+    const cur = picLoc || 'street', per = scenePeriod();
+    $('portal-list').innerHTML = PORTAL_DESTS.map(d => {
+      const src = FILES[per === 'day' ? d.base : d.base + '_' + per] || FILES[d.base];
+      const here = d.id === cur;
+      return '<button class="portal-card" type="button" data-dest="' + d.id + '"' + (here ? ' disabled' : '') +
+        ' style="--bg:url(' + src + ')"><span class="portal-name">' + d.name + '</span>' +
+        '<span class="portal-tag">' + (here ? 'Kamu di sini' : d.tag) + '</span></button>';
+    }).join('');
+  }
+
+  function openPhone(page) {
+    page = page || phonePage || 'home';
+    if (phoneOpen) return showPhonePage(page);
+    if (scene !== 'game' || fading || sleeping || dlg || shopOpen) return;
+    if (bagOpen) toggleBag();
+    phoneOpen = true;
+    for (const k in kb) kb[k] = false;
+    for (const k in tc) tc[k] = false;
+    req.jump = 0; req.int = 0;
+    clearTimeout(phoneTimer);
+    const el = $('phone');
+    el.hidden = false;
+    $('mobile').hidden = true;
+    refreshPhoneInfo();
+    showPhonePage(page);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  }
+  function closePhone(immediate) {
+    if (!phoneOpen) return;
+    phoneOpen = false;
+    const el = $('phone');
+    el.classList.remove('show');
+    clearTimeout(phoneTimer);
+    if (immediate) el.hidden = true;
+    else phoneTimer = setTimeout(() => { el.hidden = true; }, 300);
+    $('mobile').hidden = scene !== 'game' || shopOpen;
+  }
+
+  function refreshPhoneInfo() {
+    const d = new Date();
+    txt('phone-day', d.toLocaleDateString('id-ID', { weekday: 'long' }));
+    txt('phone-date', d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long' }));
+    txt('phone-year', d.getFullYear());
+    txt('phone-gameday', 'Hari ke-' + G.day + ' di kota');
+    txt('phone-clock', pad(Math.floor(time / 60)) + ':' + pad(Math.floor(time % 60)));
+    txt('phone-money', rupiah(G.money));
+  }
+  function showPhonePage(name) {
+    phonePage = name;
+    const pages = { home: 'phone-home', quest: 'phone-quest', chat: 'phone-chat', portal: 'phone-portal', date: 'phone-search' };
+    for (const k in pages) $(pages[k]).hidden = k !== name;
+    const cur = $(pages[name]);
+    cur.classList.remove('page-in'); void cur.offsetWidth; cur.classList.add('page-in');
+    if (name === 'quest') renderQuest();
+    if (name === 'portal') renderPortal();
+    if (name === 'chat') renderChat();
+    if (name === 'date') renderDate(false);
+  }
+  function toggleQuest() {
+    if (phoneOpen && phonePage === 'quest') closePhone();
+    else openPhone('quest');
+  }
+  function renderQuest() {
+    const html = QUEST_LIST.map((q, i) => {
+      const state = G.stage > i ? 'done' : G.stage === i ? 'active' : 'locked';
+      const label = state === 'done' ? 'Selesai' : state === 'active' ? 'Aktif' : 'Terkunci';
+      return '<div class="qitem ' + state + '"><div class="qhead"><b>' + q.title + '</b><span class="qstate">' + label + '</span></div>' +
+        '<small>' + q.desc + '</small><small class="qreward">Hadiah: ' + q.reward + '</small></div>';
+    }).join('') + festQuestHtml();
+    if (html !== lastQuestHtml) { lastQuestHtml = html; $('phone-quest-list').innerHTML = html; }
+  }
+  function toggleBag() {
+    bagOpen = !bagOpen;
+    $('bag').hidden = !bagOpen;
+    if (bagOpen) renderBag();
+  }
+  function renderBag() {
+    const entries = Object.entries(G.inv).filter(([, q]) => q > 0);
+    if (bagSel && !(G.inv[bagSel] > 0)) bagSel = null;
+    txt('bag-count', entries.length + '/' + BAG_SLOTS);
+    let html = '';
+    for (const [id, q] of entries) {
+      html += '<button type="button" class="bag-slot' + (id === bagSel ? ' sel' : '') + '" data-id="' + id + '" aria-label="' + itemName(id) + ' ' + q + 'x">' +
+        '<span class="bag-pic"><img src="' + itemImg(id) + '" alt=""></span>' +
+        '<span class="bag-qty">' + q + 'x</span><span class="bag-name">' + itemName(id) + '</span></button>';
+    }
+    for (let i = entries.length; i < BAG_SLOTS; i++) html += '<div class="bag-slot empty" aria-hidden="true"></div>';
+    $('bag-list').innerHTML = html;
+    renderBagDetail();
+  }
+  function renderBagDetail() {
+    const box = $('bag-detail');
+    if (!bagSel) { box.innerHTML = '<p class="bag-hint">Ketuk barang untuk melihat detail dan memakannya.</p>'; return; }
+    const p = productOf(bagSel), drink = !!p && p.cat === 'Minuman';
+    box.innerHTML = '<span class="bag-pic bag-pic-lg"><img src="' + itemImg(bagSel) + '" alt=""></span>' +
+      '<span class="bag-info"><b>' + itemName(bagSel) + '</b><small>' + (drink ? 'Minuman' : 'Makanan') + ' · Jumlah ' + G.inv[bagSel] + '</small></span>' +
+      '<button class="eat" type="button" data-id="' + bagSel + '">' + (drink ? 'Minum' : 'Makan') + '</button>';
+  }
+
+  function consume(id) {
+    const p = productOf(id);
+    if (!p || !(G.inv[id] > 0)) return;
+    const needed = (G.stage === 1 && (id === 'aqua' || id === 'oreo')) ? 1 : 0;
+    if (G.inv[id] <= needed) { beep('fail'); return toast('Item ini untuk quest Sakura-san, belum bisa dimakan.'); }
+    take(id, 1);
+    const drink = p.cat === 'Minuman';
+    if (drink) G.drink = Math.min(100, G.drink + DRINK_GAIN);
+    else G.food = Math.min(100, G.food + FOOD_GAIN);
+    beep('buy');
+    toast((drink ? 'Kamu minum ' : 'Kamu makan ') + p.name + '.');
+    renderBag(); saveGame();
+  }
+  $('bag-list').addEventListener('click', e => {
+    const s = e.target.closest('.bag-slot[data-id]');
+    if (!s) return;
+    bagSel = bagSel === s.dataset.id ? null : s.dataset.id;
+    beep('add'); renderBag();
+  });
+  $('bag-detail').addEventListener('click', e => {
+    const b = e.target.closest('button.eat');
+    if (b) consume(b.dataset.id);
+  });
+
+  function getPrompt() {
+    if (dlg || shopOpen || phoneOpen || fading || scene !== 'game') return null;
+    const pc = P.x + P.w / 2;
+    if (sleeping) return sleepReady ? { label: 'Bangun', run: wakeUp } : null;
+    if (inRoom) {
+      if (Math.abs(pc - rx(SLEEP_X)) < 120) return { label: 'Tidur', run: startSleep };
+      if (Math.abs(pc - rx(0.07)) < 80) return { label: 'Jendela', run: () => say('', ['Dari jendela terlihat pohon sakura yang sedang mekar.']) };
+      if (Math.abs(pc - rx(0.52)) < 90) return { label: 'Meja Komputer', run: () => say('', ['Komputernya masih mati. Layarnya memantulkan cahaya lampu.']) };
+      if (Math.abs(pc - rx(0.72)) < 90) return { label: 'Lemari', run: () => say('', ['Lemari pakaian berisi baju-baju yang tertata rapi.']) };
+      if (Math.abs(pc - rx(0.85)) < 50) return { label: 'Rak Buku', run: () => say('', ['Rak buku berisi komik dan novel favoritmu.']) };
+      if (Math.abs(pc - rx(0.96)) < 60) return { label: 'Keluar Gedung', run: exitRoom };
+      return null;
+    }
+    if (inPic()) return picPrompt(pc);
+    if (inStore) {
+      if (Math.abs(pc - STORE_CART_X) < 110) return { label: '🛒 Buka Keranjang', run: openShop };
+      if (Math.abs(pc - STORE_EXIT_X) < 70) return { label: 'Keluar Toko', run: exitStore };
+      return null;
+    }
+    if (Math.abs(pc - STORE_DOOR_X) < 120) return { label: 'Masuk Toko', run: enterStore };
+    if (Math.abs(pc - (NPC.x + 22)) < 110) return { label: 'Bicara', run: talkNPC };
+    if (Math.abs(pc - MOM_X) < 110) return { label: 'Berbicara', run: talkMom };
+    if (Math.abs(pc - ENTRY_X) < 70) return { label: 'Masuk Gedung', run: enterBuilding };
+    if (Math.abs(pc - FEST_DOOR_X) < 120) return { label: 'Festival Sekolah', run: enterFest };
+    return null;
+  }
+  function interact() {
+    P.itT = 0.4;
+    const p = getPrompt();
+    if (p) p.run();
+    else toast('Tidak ada yang bisa diperiksa di sini.');
+  }
+
+  function isWeak() { return G.food < LEMAS_AT || G.drink < LEMAS_AT; }
+
+  function scenePeriod() {
+    const t = time;
+    if (t >= 1080 || t < 360) return 'malam';
+    if (t >= 900) return 'sore';
+    return 'day';
+  }
+  function sceneImg(base) {
+    const p = scenePeriod();
+    return IMG[p === 'day' ? base : base + '_' + p] || IMG[base];
+  }
+  function nightFactor() {
+    const h = time / 60;
+    if (h >= 19 || h < 5) return 1;
+    if (h >= 17) return (h - 17) / 2;
+    if (h < 7) return (7 - h) / 2;
+    return 0;
+  }
+
+  function newGame() {
+    Object.assign(G, { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, inv: {}, cart: {}, owned: {}, fs: freshFs(), day: 1, fsDay: 0, date: freshDate() });
+    dateOrder = []; dateI = 0; chatOpen = false; chatBusy = false; clearTimeout(chatTimer);
+    rotateFest(true);
+    Object.assign(P, { x: 120, y: GROUND - P.h, vx: 0, vy: 0, face: 1, ground: true, stam: 100, landT: 0, itT: 0 });
+    Object.assign(NPC, { x: 0.25 * W - 22, dir: 1, wait: 0, moving: false, anim: 0, face: -1 });
+    inStore = false; inRoom = false; picLoc = null; sleeping = false; sleepReady = false; $('sleep-ui').hidden = true;
+    shopOpen = false; bagOpen = false; $('bag').hidden = true;
+    closePhone(true);
+    time = 420; zoneIdx = -1;
+    setScene('game');
+    say('', ['Hari baru di kota ini... musim semi baru saja tiba.']);
+  }
+
+  const CHAR_IDS = ['aiko', 'rina', 'mika'];
+  const CH = {};
+  let CH_ERROR = '';
+  const MAX_AFFECTION = 100;
+  const dateStage = (aff, dating) => dating ? 'Pacaran' : aff >= 100 ? 'Siap Pacaran' : aff >= 76 ? 'PDKT' : aff >= 51 ? 'Sahabat' : aff >= 26 ? 'Mulai Dekat' : 'Baru Kenal';
+  const freshRel = () => ({ affection: 0, used: [], msgs: [], mem: {}, dating: false, datingAt: null, pendingConfession: false, morningDay: 0, lastIdx: {} });
+  const freshDate = () => ({ partner: null, rel: {} });
+  function normRel(r) {
+    const f = freshRel();
+    if (r && typeof r === 'object') Object.assign(f, r);
+    f.affection = clamp(Math.round(Number(f.affection) || 0), 0, MAX_AFFECTION);
+    if (!Array.isArray(f.used)) f.used = [];
+    if (!Array.isArray(f.msgs)) f.msgs = [];
+    if (!f.mem || typeof f.mem !== 'object') f.mem = {};
+    if (!f.lastIdx || typeof f.lastIdx !== 'object') f.lastIdx = {};
+    return f;
+  }
+  function normDate(d) {
+    const f = freshDate();
+    if (d && typeof d === 'object') {
+      f.partner = CHAR_IDS.includes(d.partner) ? d.partner : null;
+      if (d.rel && typeof d.rel === 'object') for (const id of CHAR_IDS) if (d.rel[id]) f.rel[id] = normRel(d.rel[id]);
+
+      if (f.partner && !f.rel[f.partner] && Array.isArray(d.msgs)) {
+        f.rel[f.partner] = normRel({ affection: d.pts || 0, msgs: d.msgs, mem: d.mem, morningDay: d.morningDay });
+      }
+    }
+    if (f.partner && !f.rel[f.partner]) f.rel[f.partner] = freshRel();
+    return f;
+  }
+  const relOf = id => { if (!G.date.rel[id]) G.date.rel[id] = freshRel(); return G.date.rel[id]; };
+  const partnerId = () => G.date.partner;
+  const partnerData = () => (partnerId() && CH[partnerId()]) || null;
+  const relPartner = () => (partnerId() ? relOf(partnerId()) : null);
+
+  function loadCharacters() {
+    try {
+      if (!window.CHAR_DATA) throw new Error('no data');
+      for (const id of CHAR_IDS) {
+        const d = window.CHAR_DATA[id];
+        if (!d || !d.profile || !d.conv) throw new Error('missing ' + id);
+        CH[id] = { profile: d.profile, conv: d.conv };
+      }
+      CH_ERROR = '';
+    } catch (e) {
+      CH_ERROR = 'Data karakter tidak ditemukan. Pastikan file characters/data.js ikut di folder game.';
+    }
+    if (phoneOpen && phonePage === 'date') renderDate(false);
+    if (phoneOpen && phonePage === 'chat') renderChat();
+  }
+
+  let dateOrder = [], dateI = 0;
+  let chatOpen = false, chatBusy = false, chatTimer = null, matchTimer = null;
+  function shuffleIds(avoid) {
+    const ids = CHAR_IDS.slice();
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    if (ids.length > 1 && ids[0] === avoid) [ids[0], ids[1]] = [ids[1], ids[0]];
+    return ids;
+  }
+  function dateCurrentId() {
+    if (!dateOrder.length) dateOrder = shuffleIds(null);
+    return dateOrder[dateI % dateOrder.length];
+  }
+  function closeProfile() { $('date-profile').hidden = true; }
+  function dateSkip() {
+    closeProfile();
+    dateI++;
+    if (dateI >= dateOrder.length) { const last = dateOrder[dateOrder.length - 1]; dateOrder = shuffleIds(last); dateI = 0; }
+    renderDate(true);
+  }
+  function setPhoto(el, src) { if (el.getAttribute('src') !== src) el.src = src; }
+
+  function renderDate(animate) {
+    const pid = partnerId();
+    const data = pid ? CH[pid] : CH[dateCurrentId()];
+    const note = $('date-note');
+    if (!data) {
+      $('date-card').hidden = true; $('date-actions').hidden = true; $('date-partner').hidden = true;
+      note.hidden = false; txt('date-note', CH_ERROR || 'Memuat data karakter...');
+      return;
+    }
+    $('date-card').hidden = false;
+    const p = data.profile, r = pid ? relOf(pid) : null;
+    setPhoto($('date-img'), p.img);
+    $('date-photo').style.setProperty('--bgimg', 'url("' + p.img + '")');
+    $('date-img').alt = p.name;
+    txt('date-name', p.name);
+    txt('date-age', p.age + ' tahun');
+    txt('profile-title', p.name + ', ' + p.age + ' tahun');
+    txt('date-job', p.job);
+    txt('date-personality', p.personality);
+    txt('date-habits', p.habits);
+    txt('date-hobbies', p.hobbies);
+    txt('date-likes', p.likes);
+    txt('date-dislikes', p.dislikes);
+    txt('date-food', p.food);
+    txt('date-interests', p.interests);
+    txt('date-bio', p.bio);
+    txt('date-badge', pid ? (r.dating ? '❤️ Pacar kamu' : '❤️ Pasangan') : '❤️ Cari Pasangan');
+    $('date-badge').classList.toggle('active', !!pid);
+    $('date-partner').hidden = !pid;
+    $('date-actions').hidden = !!pid;
+    note.hidden = !pid;
+    if (pid) {
+      txt('date-status', dateStage(r.affection, r.dating));
+      txt('date-pct', r.affection + '%');
+      $('date-bar-fill').style.width = r.affection + '%';
+      txt('date-note', r.dating ? 'Kalian resmi berpacaran sejak Hari ke-' + r.datingAt.day + '.' : 'Ngobrol di Chat untuk menaikkan kedekatan.');
+    }
+    if (animate) {
+      const card = $('date-card');
+      card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+    }
+  }
+
+  function showMatch(title, name, sub) {
+    txt('date-match-title', title); txt('date-match-name', name); txt('date-match-sub', sub);
+    $('date-match').hidden = false;
+    requestAnimationFrame(() => $('date-match').classList.add('show'));
+  }
+  function hideMatchLater(ms, then) {
+    clearTimeout(matchTimer);
+    matchTimer = setTimeout(() => {
+      $('date-match').classList.remove('show');
+      setTimeout(() => { $('date-match').hidden = true; }, 300);
+      if (then) then();
+    }, ms);
+  }
+  function acceptPartner() {
+    if (partnerId() || !CH[dateCurrentId()]) return;
+    closeProfile();
+    const id = dateCurrentId(), data = CH[id];
+    G.date.partner = id;
+    const r = relOf(id);
+    r.msgs.push({ from: 'her', text: data.conv.opener, t: time });
+    r.morningDay = G.day;
+    saveGame();
+    beep('buy');
+    dateOrder = []; dateI = 0;
+    $('date-match-img').src = data.profile.img;
+    showMatch('Pasangan ditemukan!', data.profile.name, 'Sekarang kalian pasangan. Ngobrol di aplikasi Chat, ya.');
+    hideMatchLater(2200, () => { chatOpen = true; showPhonePage('chat'); });
+  }
+
+  function unreadCount(r) {
+    let n = 0;
+    for (let i = (r.seen || 0); i < r.msgs.length; i++) if (r.msgs[i].from === 'her') n++;
+    return n;
+  }
+  const clockIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  function renderChat() {
+    const pid = partnerId();
+    $('chat-list').hidden = chatOpen;
+    $('chat-thread').hidden = !chatOpen;
+    $('phone-chat').classList.toggle('in-thread', !!(chatOpen && pid && CH[pid]));
+
+    const ids = CHAR_IDS.filter(id => G.date.rel[id] && CH[id]);
+    if (!ids.length) {
+      chatOpen = false;
+      $('chat-list').innerHTML = CH_ERROR && !Object.keys(CH).length
+        ? '<div class="phone-empty"><p>' + CH_ERROR + '</p></div>'
+        : '<div class="phone-empty"><p>Belum ada percakapan. Cari pasangan lewat aplikasi Date dulu.</p></div>';
+      return;
+    }
+    if (chatOpen && pid && CH[pid]) return renderThread();
+    ids.sort((x, y) => (x === pid ? -1 : y === pid ? 1 : 0));
+    $('chat-list').innerHTML = ids.map(id => {
+      const data = CH[id].profile, r = relOf(id), last = r.msgs[r.msgs.length - 1];
+      const prev = !last ? 'Belum ada pesan' : last.sys ? last.text : (last.from === 'me' ? 'Kamu: ' : '') + last.text;
+      const time = last && !last.sys ? pad(Math.floor(last.t / 60) % 24) + ':' + pad(Math.floor(last.t % 60)) : '';
+      const unread = unreadCount(r);
+      return '<button type="button" class="chat-contact" data-open-chat data-chat-id="' + id + '">' +
+        '<span class="cc-avatar"><img src="' + data.img + '" alt=""><i class="cc-heart" aria-hidden="true">❤</i></span>' +
+        '<span class="cc-main">' +
+          '<span class="cc-name-row"><b class="cc-name">' + escapeHtml(data.name) + '</b>' + (r.dating ? '<i class="cc-verified" title="Pacar" aria-label="Pacar">✔</i>' : '') + '</span>' +
+          '<span class="cc-time">' + clockIcon + '<span>' + time + '</span></span>' +
+          '<span class="cc-status">' + dateStage(r.affection, r.dating) + '</span>' +
+          '<span class="cc-preview">' + escapeHtml(prev) + '</span>' +
+        '</span>' +
+        '<span class="cc-side">' + (unread ? '<span class="cc-unread" aria-label="' + unread + ' pesan belum dibaca">' + unread + '</span>' : '<span class="cc-unread-gap"></span>') +
+          '<span class="cc-chev" aria-hidden="true">›</span></span>' +
+      '</button>';
+    }).join('');
+  }
+  function renderThread() {
+    const pid = partnerId();
+    if (!pid || !CH[pid]) return renderChat();
+    const r = relOf(pid), p = CH[pid].profile;
+    r.seen = r.msgs.length;
+    $('chat-img').src = p.img;
+    txt('chat-name', p.name);
+    txt('chat-status', dateStage(r.affection, r.dating));
+    txt('chat-pct', r.affection + '%');
+    $('chat-pct-fill').style.width = r.affection + '%';
+
+    const pac = $('chat-pacaran');
+    const ready = r.affection >= MAX_AFFECTION;
+    pac.hidden = r.dating || !ready;
+    pac.disabled = chatBusy || r.pendingConfession;
+    $('chat-lock').hidden = r.dating || ready;
+    $('chat-pacrow').hidden = r.dating;
+    const box = $('chat-msgs');
+    const keepTop = box.scrollTop;
+    const newThread = box.dataset.pid !== pid || r.msgs.length > (+box.dataset.n || 0);
+    box.dataset.pid = pid; box.dataset.n = r.msgs.length;
+    box.innerHTML = r.msgs.map(m => {
+      if (m.sys) return '<div class="chat-sys">' + escapeHtml(m.text) + '</div>';
+      const clock = pad(Math.floor(m.t / 60) % 24) + ':' + pad(Math.floor(m.t % 60));
+      if (m.from === 'me') {
+        const tick = '<i class="tick' + (m.read ? ' read' : '') + '">' + (m.read ? '✓✓' : '✓') + '</i>';
+        return '<div class="msg-row me"><div class="bubble me"><span>' + escapeHtml(m.text) + '</span>' +
+          '<small>' + clock + ' ' + tick + '</small></div>' +
+          '<span class="msg-av me-av" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 21c.6-4.2 3.6-6.6 7.5-6.6s6.9 2.4 7.5 6.6z"/></svg></span></div>';
+      }
+      return '<div class="msg-row her"><img class="msg-av" src="' + p.img + '" alt="">' +
+        '<div class="bubble her"><span>' + escapeHtml(m.text) + '</span><small>' + clock + '</small></div></div>';
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+    $('chat-typing').hidden = !chatBusy;
+    $('chat-send').disabled = chatBusy;
+    $('chat-input').disabled = chatBusy;
+    renderHints(pid, r);
+    box.scrollTop = newThread ? box.scrollHeight : keepTop;
+  }
+
+  function renderHints(pid, r) {
+    const box = $('chat-hints');
+    if (r.dating || chatBusy) { box.innerHTML = ''; return; }
+    const list = CH[pid].conv.conversations.filter(c => !r.used.includes(c.id) && r.affection >= c.min).slice(0, 3);
+    box.innerHTML = list.map(c => '<button type="button" class="chat-hint" data-hint="' + escapeHtml(c.player_message) + '">' + escapeHtml(c.player_message) + '</button>').join('');
+  }
+  const escapeHtml = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+  function fill(text, r) {
+    const nick = r.mem.nick || 'kamu';
+    const suka = r.mem.suka || 'makanan manis';
+    const waktu = time < 660 ? 'pagi' : time < 900 ? 'siang' : time < 1080 ? 'sore' : 'malam';
+    return text.replace(/\{nick\}/g, nick).replace(/\{suka\}/g, suka).replace(/\{waktu\}/g, waktu);
+  }
+
+  function pickVariant(list, key, r) {
+    let idx = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && r.lastIdx[key] === idx) idx = (idx + 1) % list.length;
+    r.lastIdx[key] = idx;
+    return list[idx];
+  }
+  const wordMatch = (text, kw) => new RegExp('(^|\\s)' + kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s|$|[?!.,])').test(text);
+  const countMatch = (c, text) => c.keywords.reduce((n, k) => n + (wordMatch(text, k) ? 1 : 0), 0);
+
+  function answerFor(pid, text) {
+    const data = CH[pid], r = relOf(pid), conv = data.conv;
+    const t = text.toLowerCase().replace(/[^\w\s?]/g, ' ').replace(/\s+/g, ' ').trim();
+    const raw = text.replace(/[^\w\s?]/g, ' ');
+    let m = raw.match(/panggil(?: aku| saya)? (?:aku |saya |gue |gw )?([A-Za-z]{2,15})/i) || raw.match(/nama (?:aku|saya|gue|gw) (?:adalah )?([A-Za-z]{2,15})/i);
+    if (m && !['aku', 'saya', 'gue', 'kamu'].includes(m[1].toLowerCase())) r.mem.nick = m[1];
+    m = t.match(/(?:aku|saya|gue) suka ([a-z]{3,15})/);
+    if (m && !['kamu', 'dia', 'kalian', 'banget', 'bgt'].includes(m[1])) r.mem.suka = m[1];
+
+    const pick = (list, key) => fill(pickVariant(list, key, r), r);
+    if (r.dating) {
+      const hit = conv.conversations.filter(c => !r.used.includes(c.id) && countMatch(c, t) > 0)[0];
+      if (hit) { r.used.push(hit.id); return { text: fill(pickVariant(hit.replies, hit.id, r), r), gain: 0 }; }
+      return { text: pick(conv.after_dating, 'after'), gain: 0 };
+    }
+    const eligible = conv.conversations.filter(c => !r.used.includes(c.id) && r.affection >= c.min);
+    let best = null, bestN = 0;
+    for (const c of eligible) { const n = countMatch(c, t); if (n > bestN) { best = c; bestN = n; } }
+    if (best) {
+      const gain = Math.min(best.affection, MAX_AFFECTION - r.affection);
+      r.affection += gain;
+      r.used.push(best.id);
+      return { text: fill(pickVariant(best.replies, best.id, r), r), gain, topic: best.topic };
+    }
+
+    if (conv.conversations.some(c => r.used.includes(c.id) && countMatch(c, t) > 0)) return { text: pick(conv.repeat, 'repeat'), gain: 0 };
+    return { text: pick(conv.fallback, 'fallback'), gain: 0 };
+  }
+
+  function sendText(text) {
+    const pid = partnerId();
+    if (!pid || !CH[pid] || chatBusy) return;
+    const r = relOf(pid);
+    text = String(text || '').trim().slice(0, 200);
+    if (!text) return;
+    r.msgs.push({ from: 'me', text, t: time, read: false });
+    chatBusy = true;
+    saveGame(); renderThread();
+    clearTimeout(chatTimer);
+    chatTimer = setTimeout(async () => {
+      let res = null;
+      try {
+        res = answerFor(pid, text);
+      } catch (err) {
+        r.msgs.push({ sys: true, text: 'Balasan belum bisa dikirim. Coba kirim lagi.' });
+      }
+      if (res) {
+        const apiText = CHAT_API.enabled ? await askChatApi(pid, r) : null;
+        if (apiText) res.text = apiText;
+        r.msgs.forEach(x => { if (x.from === 'me') x.read = true; });
+        r.msgs.push({ from: 'her', text: res.text, t: time });
+        if (res.gain > 0) showGain(res.gain);
+      }
+      chatBusy = false;
+      saveGame();
+      if (phonePage === 'chat') renderThread();
+    }, 900 + Math.random() * 700);
+  }
+  function trimTo(text, max) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+  }
+  function buildChatPrompt(pid, r) {
+    const p = CH[pid].profile;
+    const name = p.name || 'dia';
+    const nick = (r.mem && r.mem.nick) || 'kamu';
+    const persona = [
+      'Kamu adalah ' + name + (p.age ? ' (' + p.age + ' tahun)' : '') + (p.job ? ', ' + p.job : '') + '.',
+      'Kepribadian: ' + trimTo(p.personality, 160),
+      'Gaya bicara: ' + trimTo(p.speech, 140),
+      'Suka: ' + trimTo(p.likes, 80) + '. Tidak suka: ' + trimTo(p.dislikes, 80) + '.',
+      'Hubungan kalian: ' + dateStage(r.affection, r.dating) + ' (' + r.affection + '%).',
+      'Balas sebagai ' + name + ' dalam bahasa Indonesia santai, 1–3 kalimat pendek, sesuai kepribadian dan gaya bicaranya. Jangan keluar dari karakter dan jangan menyebut bahwa kamu AI. Panggil pemain dengan "' + nick + '".'
+    ].join(' ');
+    const history = r.msgs.filter(m => !m.sys && m.text).slice(-6);
+    const lines = history.map(m => (m.from === 'me' ? nick : name) + ': ' + trimTo(m.text, 120));
+    const tail = 'Balas pesan terakhir dari ' + nick + ' sebagai ' + name + ', tulis hanya isi balasannya.';
+    const budget = CHAT_API.maxChars || 700;
+    let text = persona + '\n\nRiwayat:\n' + lines.join('\n') + '\n\n' + tail;
+    while (text.length > budget && lines.length > 1) {
+      lines.shift();
+      text = persona + '\n\nRiwayat:\n' + lines.join('\n') + '\n\n' + tail;
+    }
+    if (text.length > budget) text = trimTo(persona, budget - tail.length - 2) + '\n' + tail;
+    return text;
+  }
+  async function askChatApi(pid, r) {
+    if (!r.msgs.length || r.msgs[r.msgs.length - 1].from !== 'me') return null;
+    const text = buildChatPrompt(pid, r);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), CHAT_API.timeoutMs);
+    try {
+      const url = CHAT_API.url + (CHAT_API.url.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text);
+      const res = await fetch(url, { method: 'GET', signal: ctrl.signal, cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const out = String((data && (data.result || data.reply || data.text)) || '').trim();
+      return out ? out.slice(0, 400) : null;
+    } catch (err) {
+      console.warn('Chat API gagal, memakai balasan bawaan.', err);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  function sendChat(e) {
+    e.preventDefault();
+    const input = $('chat-input');
+    const text = input.value;
+    input.value = '';
+    sendText(text);
+  }
+  function showGain(n) {
+    const el = $('chat-gain');
+    el.textContent = '+' + n + '%';
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+
+  function confess() {
+    const pid = partnerId();
+    if (!pid || chatBusy) return;
+    const r = relOf(pid);
+    if (r.dating || r.affection < MAX_AFFECTION || r.pendingConfession) return;
+    r.pendingConfession = true;
+    r.msgs.push({ from: 'me', text: 'Aku suka kamu, bagaimana kalau kita pacaran?', t: time, read: false });
+    chatBusy = true;
+    saveGame(); renderThread();
+    clearTimeout(chatTimer);
+    chatTimer = setTimeout(finishConfession, 1800);
+  }
+  function finishConfession() {
+    const pid = partnerId();
+    if (!pid || !CH[pid]) return;
+    const r = relOf(pid);
+    r.msgs.forEach(x => { if (x.from === 'me') x.read = true; });
+    r.msgs.push({ from: 'her', text: CH[pid].conv.confession_reply, t: time });
+    r.dating = true;
+    r.datingAt = { day: G.day, time: Math.round(time) };
+    r.pendingConfession = false;
+    chatBusy = false;
+    saveGame();
+    beep('buy');
+    showMatch('❤️ Selamat!', 'Kamu dan ' + CH[pid].profile.name + ' sekarang resmi berpacaran!', 'Status hubungan kalian sekarang Pacaran.');
+    hideMatchLater(2800);
+    if (phonePage === 'chat') renderThread();
+    if (phonePage === 'date') renderDate(false);
+  }
+
+  function dateMorning() {
+    const pid = partnerId();
+    if (!pid || !CH[pid]) return;
+    const r = relOf(pid);
+    if (r.morningDay === G.day) return;
+    r.morningDay = G.day;
+    r.msgs.push({ from: 'her', text: fill(pickVariant(CH[pid].conv.morning, 'morning', r), r), t: time });
+    saveGame();
+  }
+
+  G.date = normDate(G.date);
+  loadCharacters();
+
+  $('btn-new').addEventListener('click', newGame);
+  $('btn-char').addEventListener('click', () => showTitleMain(true));
+  $('btn-char-back').addEventListener('click', () => showTitleMain(false));
+
+  $('btn-confirm').addEventListener('click', () => { if (hasSave()) $('btn-cont').click(); else newGame(); });
+  document.querySelectorAll('.char-opt').forEach(b => b.addEventListener('click', () => setChar(b.dataset.char)));
+  $('btn-cont').addEventListener('click', () => {
+    if (loadGame()) { zoneIdx = -1; setScene('game'); toast('Lanjut dari posisi terakhir'); }
+  });
+  $('btn-resume').addEventListener('click', () => setScene('game'));
+  $('btn-menu').addEventListener('click', () => { saveGame(); setScene('title'); });
+  $('btn-pause').addEventListener('click', () => setScene('pause'));
+  $('btn-bag').addEventListener('click', toggleBag);
+  $('btn-phone').addEventListener('click', () => (phoneOpen ? closePhone() : openPhone()));
+  $('quest-card').addEventListener('click', toggleQuest);
+  $('app-quest').addEventListener('click', () => showPhonePage('quest'));
+  $('app-chat').addEventListener('click', () => showPhonePage('chat'));
+  $('app-portal').addEventListener('click', () => showPhonePage('portal'));
+  $('app-date').addEventListener('click', () => showPhonePage('date'));
+  $('date-skip').addEventListener('click', dateSkip);
+  $('date-profile-open').addEventListener('click', () => { $('date-profile').hidden = false; });
+  $('date-profile-close').addEventListener('click', closeProfile);
+  $('date-accept').addEventListener('click', acceptPartner);
+  $('date-open-chat').addEventListener('click', () => { chatOpen = true; showPhonePage('chat'); });
+  $('chat-pacaran').addEventListener('click', confess);
+  $('chat-hints').addEventListener('click', e => { const h = e.target.closest('[data-hint]'); if (h) sendText(h.dataset.hint); });
+  $('chat-list').addEventListener('click', e => {
+    const card = e.target.closest('[data-open-chat]');
+    if (!card) return;
+    const id = card.dataset.chatId;
+    if (id && CH[id] && G.date.rel[id]) { G.date.partner = id; saveGame(); }
+    chatOpen = true; renderChat();
+  });
+  $('chat-back').addEventListener('click', () => { chatOpen = false; renderChat(); });
+  $('chat-form').addEventListener('submit', sendChat);
+  $('portal-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-dest]');
+    if (b && !b.disabled) portalTo(b.dataset.dest);
+  });
+  document.querySelectorAll('#phone [data-back]').forEach(b => b.addEventListener('click', () => showPhonePage('home')));
+  document.querySelectorAll('#phone [data-close]').forEach(b => b.addEventListener('click', () => closePhone()));
+  $('bag-close').addEventListener('click', toggleBag);
+  $('btn-exit').addEventListener('click', () => {
+    if (fading) return;
+    if (inStore) exitStore(); else if (inRoom) exitRoom(); else if (inPic()) picBack();
+  });
+  $('shop-back').addEventListener('click', closeShop);
+  $('shop-pay').addEventListener('click', pay);
+  $('shop-clear').addEventListener('click', () => { G.cart = {}; beep('add'); renderShop(); });
+  $('shop-list').addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    changeCart(b.dataset.id, b.dataset.act === 'inc' ? 1 : -1);
+  });
+
+  function resolveRoomX(oldX, newX) {
+    const feet = P.y + P.h;
+    for (const s of ROOM_SOLIDS) {
+      const sx0 = s.x0 < 0 ? roomLeft() - 10000 : rx(s.x0), sx1 = rx(s.x1);
+      if (feet <= s.top || feet > s.bottom) continue;
+      const cx = newX + P.w / 2;
+      if (cx + FOOT_HW <= sx0 || cx - FOOT_HW >= sx1) continue;
+      if (newX > oldX) newX = sx0 - FOOT_HW - P.w / 2;
+      else if (newX < oldX) newX = sx1 + FOOT_HW - P.w / 2;
+    }
+    return newX;
+  }
+
+  function roomTopBelow(prevFeet) {
+    let best = Infinity;
+    const cx = P.x + P.w / 2;
+    for (const s of ROOM_SOLIDS) {
+      const sx0 = s.x0 < 0 ? roomLeft() - 10000 : rx(s.x0), sx1 = rx(s.x1);
+      if (cx + FOOT_HW <= sx0 || cx - FOOT_HW >= sx1) continue;
+      if (prevFeet <= s.top + 2 && P.y + P.h >= s.top && s.top < best) best = s.top;
+    }
+    return best;
+  }
+
+  function updateDialog() {
+    if (dlg.waiting) { req.int = req.jump = 0; return; }
+    const len = dlg.lines[dlg.i].length;
+    dlg.t += 1 / 60;
+    if (req.int || req.jump) {
+      req.int = req.jump = 0;
+      if (Math.floor(dlg.t * 40) < len) dlg.t = len / 40 + 0.01;
+      else {
+        dlg.i++; dlg.t = 0;
+        if (dlg.i >= dlg.lines.length) {
+          if (dlg.options) { showChoices(dlg.options); return; }
+          const cb = dlg.cb; closeDialog(); if (cb) cb(); return;
+        }
+      }
+    }
+    $('dl-text').textContent = dlg.lines[dlg.i].slice(0, Math.floor(dlg.t * 40));
+  }
+
+  function update(dt) {
+    time = (time + dt) % 1440;
+    G.food = Math.max(0, G.food - FOOD_DECAY * dt);
+    G.drink = Math.max(0, G.drink - DRINK_DECAY * dt);
+    const weak = isWeak();
+    if (weak && !wasWeak) toast('Badan terasa lemas. Makan atau minum dulu.');
+    wasWeak = weak;
+    if (sleeping) { sleepT += dt; if (sleepT > 2) sleepReady = true; }
+    const frozen = shopOpen || fading || sleeping || portalBusy() || elevBusy;
+
+    if (dlg) {
+      P.vx = 0;
+      updateDialog();
+    } else {
+      if (req.int) { req.int = 0; if (!shopOpen) interact(); }
+      const dir = frozen ? 0 : (held('r') ? 1 : 0) - (held('l') ? 1 : 0);
+      P.crouch = !frozen && held('crouch') && P.ground;
+      const running = held('run') && P.stam > 0 && dir !== 0 && !P.crouch && !weak;
+      P.vx = dir * (P.crouch ? 55 : running ? 320 : weak ? 105 : 170);
+      if (dir) P.face = dir;
+      P.stam = running ? Math.max(0, P.stam - 38 * dt) : Math.min(100, P.stam + 22 * dt);
+      if (req.jump && P.ground && !P.crouch && !frozen && !weak) { P.vy = -690; P.ground = false; }
+    }
+    req.jump = 0;
+
+    P.vy += 2200 * dt;
+    const prevFeet = P.y + P.h;
+    P.y += P.vy * dt;
+    const lo = inStore ? 100 : inRoom ? roomLeft() + 20 : inPic() ? festLeft() + 20 : 0;
+    const hi = (inStore ? 790 : inRoom ? roomLeft() + roomWidth() - 20 : inPic() ? festLeft() + festWidth() - 20 : W) - P.w;
+    const oldX = P.x;
+    P.x = clamp(P.x + P.vx * dt, lo, hi);
+    if (inRoom) P.x = resolveRoomX(oldX, P.x);
+    let ground = gnd();
+    if (inRoom) ground = Math.min(ground, roomTopBelow(prevFeet));
+    if (P.y + P.h >= ground) {
+      if (!P.ground) P.landT = 0.14;
+      P.y = ground - P.h; P.vy = 0; P.ground = true;
+    } else P.ground = false;
+    P.landT = Math.max(0, P.landT - dt);
+    P.itT = Math.max(0, P.itT - dt);
+    P.anim += Math.abs(P.vx) * dt * 0.09;
+    P.state = P.itT > 0 ? 'interact'
+      : !P.ground ? (P.vy < 0 ? 'jump' : 'fall')
+      : P.landT > 0 ? 'land'
+      : P.crouch ? 'crouch'
+      : Math.abs(P.vx) > 200 ? 'run'
+      : Math.abs(P.vx) > 1 ? 'walk' : 'idle';
+    if (weak && (P.state === 'walk' || P.state === 'idle')) P.state = 'weak';
+
+    if (P.state !== P.prevState) { P.prevState = P.state; P.frame = 0; P.frameT = 0; }
+    const A = ANIM[P.state] || ANIM.idle;
+    P.frameT += dt;
+    if (P.frameT >= 1 / A.fps) { P.frameT = 0; P.frame = (P.frame + 1) % A.frames.length; }
+
+    const pc = P.x + P.w / 2;
+
+    if (!indoor() && !inPic()) {
+      const nc = NPC.x + 22;
+      if (Math.abs(pc - nc) < 160) { NPC.moving = false; NPC.face = pc < nc ? -1 : 1; }
+      else if (NPC.wait > 0) { NPC.wait -= dt; NPC.moving = false; }
+      else {
+        NPC.moving = true; NPC.x += NPC.dir * 55 * dt; NPC.face = NPC.dir; NPC.anim += dt * 55 * 0.09;
+        if (NPC.x > NPC.maxX) { NPC.x = NPC.maxX; NPC.dir = -1; NPC.wait = 1.5; }
+        if (NPC.x < NPC.minX) { NPC.x = NPC.minX; NPC.dir = 1; NPC.wait = 1.5; }
+      }
+      const zi = ZONES.reduce((a, z, i) => (P.x >= z[1] ? i : a), 0);
+      if (zi !== zoneIdx) { zoneIdx = zi; showZone(ZONES[zi][0]); }
+    }
+
+    const target = inPic() ? (VW > FEST_W ? festLeft() : clamp(pc - VW / 2, 0, FEST_W - VW))
+      : (indoor() && VW > SW) ? (SW - VW) / 2 : clamp(pc - VW / 2, 0, Math.max(0, worldW() - VW));
+    cam += (target - cam) * Math.min(1, dt * 8);
+
+    if (!indoor()) for (const p of petals) { p.y += p.s * dt; p.x += Math.sin(p.y / 30) * 0.4; if (p.y > H) p.y = -10; }
+
+    autosaveT += dt;
+    if (autosaveT > 5) { autosaveT = 0; saveGame(); }
+  }
+
+  function drawImg(key, s, cx, fy, face, bob, lean, breathe, tint) {
+    const im = IMG[key];
+    if (!im) return;
+    const k = (150 / im.naturalHeight) * (s * 3);
+    const dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+    g.save();
+    if (tint) g.filter = tint;
+    const sy = breathe ? 1 + 0.012 * Math.sin(performance.now() / 300) : 1;
+    g.translate(cx, fy + bob);
+    g.scale(face, sy);
+    g.rotate(lean || 0);
+    g.drawImage(im, -dw / 2, -dh, dw, dh);
+    g.restore();
+  }
+
+  function render() {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#0b1020';
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.setTransform(S, 0, 0, S, -cam * S, 0);
+
+    if (inPic()) {
+      const fImg = sceneImg(PIC_IMG[picLoc]);
+      if (fImg) g.drawImage(fImg, festLeft(), 0, festWidth(), H);
+      if (picLoc === 'fest') {
+        for (const key of Object.keys(FEST_NPC_X)) {
+          drawImg(key === 'female_npc' ? 'fnpc_f' : 'fnpc_m', 1 / 3, fx(FEST_NPC_X[key]), FEST_GROUND, 1, 0, 0, true, '');
+        }
+      } else if (picLoc === 'beach') {
+        for (const n of BEACH_NPCS) drawImg(n.img, 1 / 3, fx(n.x), FEST_GROUND, 1, 0, 0, true, '');
+      } else if (picLoc === 'mall') {
+        for (const n of MALL_NPCS) drawImg(n.img, 1 / 3, fx(n.x), FEST_GROUND, 1, 0, 0, true, '');
+      }
+    } else if (indoor()) {
+      const bgImg = inRoom ? IMG.room : IMG.store;
+      if (bgImg) {
+        const x0 = Math.min(0, (SW - VW) / 2);
+        g.drawImage(bgImg, x0, 0, Math.max(SW, VW), H);
+      }
+    } else {
+
+      const sImg = sceneImg('street');
+      if (sImg) g.drawImage(sImg, 0, 0, W, H);
+      const nBob = NPC.moving ? -Math.abs(Math.sin(NPC.anim)) * 3 : 0;
+      drawImg('npc', 1 / 3, NPC.x + 22, GROUND, NPC.face, nBob, 0, !NPC.moving, '');
+      drawImg('mom', 1 / 3, MOM_X, GROUND, 1, 0, 0, true, '');
+      drawFestSign();
+    }
+
+    drawPortalFx();
+    const A = ANIM[P.state] || ANIM.idle;
+    const pBob = A.bob ? -Math.abs(Math.sin(P.anim)) * 3 * A.bob : 0;
+    const boySleep = charSel === 'boy' && IMG.b_sleep;
+    if (sleeping && (boySleep || IMG.sleep)) {
+
+      const im = boySleep ? IMG.b_sleep : IMG.sleep;
+      const w = roomWidth() * (boySleep ? BOY_SLEEP_LEN : SLEEP_LEN), h = w * im.naturalHeight / im.naturalWidth;
+
+      g.save();
+      g.translate(rx(SLEEP_HEAD_X), SLEEP_Y);
+      g.rotate(boySleep ? BOY_SLEEP_TILT : SLEEP_TILT);
+      if (boySleep) {
+
+        g.drawImage(im, -0.9 * w, -BOY_SLEEP_TOP * h, w, h);
+      } else {
+        g.scale(-1, 1);
+        g.drawImage(im, 0, -0.45 * h, w, h);
+      }
+      g.restore();
+    }
+    else if (!sleeping) drawImg(charFrame(A.frames[P.frame % A.frames.length]), indoor() ? A.s * INDOOR_SCALE : A.s, P.x + P.w / 2, P.y + P.h, P.face, pBob, A.lean, A.breathe, '');
+
+    if (!indoor()) {
+      g.fillStyle = 'rgba(255,255,255,.75)';
+      for (const p of petals) { g.beginPath(); g.ellipse(p.x % W, p.y, 4, 2.5, p.y / 40, 0, Math.PI * 2); g.fill(); }
+    }
+  }
+
+  function updateHUD() {
+    txt('lv', G.level);
+    txt('money', rupiah(G.money));
+    $('exp-fill').style.width = (G.exp / (G.level * 100) * 100).toFixed(1) + '%';
+    $('hp-fill').style.width = G.hp + '%';
+    $('stam-fill').style.width = P.stam.toFixed(1) + '%';
+    $('food-fill').style.width = G.food.toFixed(1) + '%';
+    $('drink-fill').style.width = G.drink.toFixed(1) + '%';
+    const h = Math.floor(time / 60), m = Math.floor(time % 60);
+    txt('clock', pad(h) + ':' + pad(m));
+    txt('phone-clock', pad(h) + ':' + pad(m));
+    txt('period', h >= 18 || h < 6 ? 'Malam' : h < 10 ? 'Pagi' : h < 15 ? 'Siang' : 'Sore');
+    txt('day-chip', 'Hari ' + G.day);
+    txt('quest-text', QUESTS[G.stage]);
+    if (phoneOpen && phonePage === 'quest') renderQuest();
+
+    const p = getPrompt();
+    const pr = $('prompt');
+    if (p) { if (pr.textContent !== p.label) pr.textContent = p.label; pr.hidden = false; }
+    else pr.hidden = true;
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (scene === 'game') { if (!phoneOpen) update(dt); updateHUD(); }
+    else if (scene === 'title') { cam = (cam + dt * 40) % Math.max(1, W - VW); }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  Promise.all([...loading, loadConfig(), loadFestival()]).then(() => {
+    setScene('title');
+    requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
+  });
+  window.addEventListener('pagehide', () => { if (scene === 'game') saveGame(); });
+})();

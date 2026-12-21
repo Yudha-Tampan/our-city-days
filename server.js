@@ -1,0 +1,62 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = Number(process.env.PORT) || 8765;
+const ROOT = __dirname;
+const API = 'https://api.nexray.eu.cc/ai/chatgpt';
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2'
+};
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+async function chatProxy(u, res) {
+  const text = String(u.searchParams.get('text') || '').slice(0, 1500);
+  if (!text) return sendJson(res, 400, { result: '' });
+  try {
+    const r = await fetch(API + '?text=' + encodeURIComponent(text), { signal: AbortSignal.timeout(25000) });
+    if (!r.ok) return sendJson(res, 502, { result: '' });
+    const data = await r.json();
+    const out = data && typeof data.result === 'string' ? data.result.trim() : '';
+    sendJson(res, out ? 200 : 502, { result: out });
+  } catch (err) {
+    sendJson(res, 502, { result: '' });
+  }
+}
+
+function serveStatic(u, res) {
+  let rel = decodeURIComponent(u.pathname);
+  if (rel === '/' || rel === '') rel = '/index.html';
+  const file = path.normalize(path.join(ROOT, rel));
+  if (!file.startsWith(ROOT + path.sep) && file !== ROOT) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(buf);
+  });
+}
+
+http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://localhost');
+  if (u.pathname === '/api/chat') return chatProxy(u, res);
+  serveStatic(u, res);
+}).listen(PORT, () => {
+  console.log('Our City Days jalan di http://localhost:' + PORT);
+});

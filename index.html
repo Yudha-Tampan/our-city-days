@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Our City Days</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="world"></canvas>
+  <div id="fade" class="fade"></div>
+
+  <div id="rotate" class="rotate" hidden>
+    <p>Putar perangkat ke mode landscape untuk bermain 🌸</p>
+  </div>
+
+  <div id="hud" class="hud" hidden>
+    <section class="card status">
+      <div class="row"><span class="label">Level</span><strong id="lv">1</strong></div>
+      <div class="bar"><div id="exp-fill" class="fill exp"></div></div>
+      <div class="row"><span class="label">Uang</span><strong id="money">¥500</strong></div>
+      <div class="row small"><span class="label">HP</span><div class="bar slim"><div id="hp-fill" class="fill hp"></div></div></div>
+      <div class="row small"><span class="label">Stamina</span><div class="bar slim"><div id="stam-fill" class="fill stam"></div></div></div>
+      <div class="row small"><span class="label">Makanan</span><div class="bar slim"><div id="food-fill" class="fill food"></div></div></div>
+      <div class="row small"><span class="label">Minuman</span><div class="bar slim"><div id="drink-fill" class="fill drink"></div></div></div>
+    </section>
+
+    <div class="topright">
+      <section class="card clock"><span id="clock">08:00</span><span id="period" class="period">Pagi</span><span id="day-chip" class="day-chip">Hari 1</span></section>
+      <button id="btn-phone" class="icon-btn phone-icon" aria-label="HP" title="HP"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg></button>
+      <button id="btn-bag" class="icon-btn" aria-label="Tas">🎒</button>
+      <button id="btn-exit" class="pill-btn" hidden>Keluar Toko</button>
+      <button id="btn-pause" class="icon-btn" aria-label="Pause">II</button>
+    </div>
+
+    <section id="quest-card" class="card quest" title="Lihat quest (Q)">
+      <small>QUEST AKTIF</small>
+      <p id="quest-text"></p>
+    </section>
+
+    <div id="zone" class="zone"></div>
+    <div id="toasts" class="toasts"></div>
+
+    <button id="prompt" class="prompt" hidden></button>
+
+    <div id="dialog" class="card dialog" hidden>
+      <div id="dl-name" class="name" hidden></div>
+      <p id="dl-text"></p>
+      <div id="choices" class="choices" hidden></div>
+      <span class="next">▼</span>
+    </div>
+
+    <section id="bag" class="card bag" hidden>
+      <header class="bag-head">
+        <div class="bag-title"><span class="bag-ico" aria-hidden="true">🎒</span><h3>Tas</h3><span id="bag-count" class="bag-count">0/15</span></div>
+        <button id="bag-close" class="icon-btn bag-x" aria-label="Tutup">✕</button>
+      </header>
+      <div id="bag-list" class="bag-grid"></div>
+      <div id="bag-detail" class="bag-detail"></div>
+    </section>
+
+    <section id="shop" class="card shop" aria-label="Keranjang belanja">
+      <header>
+        <div>
+          <h3>🛒 Keranjang Belanja</h3>
+          <small>24h Convenience</small>
+        </div>
+        <div class="saldo"><span>Saldo</span><b id="shop-saldo">¥0</b></div>
+      </header>
+      <div id="shop-list" class="shop-list"></div>
+      <footer>
+        <div class="sum"><span>Total</span><b id="shop-total">¥0</b></div>
+        <div class="sum"><span>Sisa uang</span><b id="shop-sisa">¥0</b></div>
+        <div class="actions">
+          <button id="shop-back" class="pill-btn ghost">Kembali</button>
+          <button id="shop-clear" class="pill-btn ghost">Kosongkan</button>
+          <button id="shop-pay" class="pill-btn">Bayar</button>
+        </div>
+      </footer>
+    </section>
+
+    <section id="fest-shop" class="card fest-shop" hidden aria-label="Stand Festival Sekolah">
+      <header class="fs-head"><div><small>Stand Festival Sekolah</small><h3 id="fs-name">-</h3></div></header>
+      <div class="fs-body">
+        <img id="fs-img" class="fs-img" alt="">
+        <div class="fs-row"><span>Harga</span><b id="fs-price">¥0</b></div>
+        <div class="fs-qty"><button id="fs-dec" type="button" aria-label="Kurangi">−</button><span id="fs-n">1</span><button id="fs-inc" type="button" aria-label="Tambah">+</button></div>
+        <div class="fs-row"><span>Total</span><b id="fs-total">¥0</b></div>
+        <div class="fs-row"><span>Saldo</span><b id="fs-saldo">¥0</b></div>
+        <div class="fs-row"><span>Sisa uang</span><b id="fs-sisa">¥0</b></div>
+        <p id="fs-msg" class="fs-msg" aria-live="polite"></p>
+      </div>
+      <footer class="fs-foot">
+        <button id="fs-back" class="pill-btn ghost" type="button">Kembali</button>
+        <button id="fs-buy" class="pill-btn" type="button">Beli</button>
+      </footer>
+    </section>
+  </div>
+
+  <div id="phone" class="phone" hidden>
+    <div class="phone-frame">
+      <div class="phone-screen">
+        <div class="phone-notch"></div>
+
+        <section id="phone-home" class="phone-page">
+          <div class="home-scroll">
+          <div class="phone-info">
+            <div id="phone-day" class="phone-day">-</div>
+            <div id="phone-date" class="phone-date">-</div>
+            <div id="phone-year" class="phone-year">-</div>
+            <div id="phone-gameday" class="phone-year">Hari ke-1 di kota</div>
+            <div id="phone-clock" class="phone-time">08:00</div>
+            <div class="phone-money"><span>Saldo</span><b id="phone-money">¥0</b></div>
+          </div>
+          <div class="phone-apps">
+            <button id="app-quest" class="app-tile tile-quest" type="button">
+              <span class="app-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7"/><path d="M7 3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span>
+              <span class="app-label">Quest</span>
+              <span class="app-arrow">›</span>
+            </button>
+            <button id="app-chat" class="app-tile chat" type="button">
+              <span class="app-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></svg></span>
+              <span class="app-label">Chat</span>
+              <span class="app-arrow">›</span>
+            </button>
+            <button id="app-portal" class="app-tile tile-portal" type="button">
+              <img class="app-img" src="assets/portal-gate.jpg" alt="" />
+              <span class="app-label">Portal</span>
+              <span class="app-arrow">›</span>
+            </button>
+          </div>
+            <div class="home-date">
+              <button id="app-date" class="app-tile tile-date" type="button">
+              <span class="app-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 8a4.2 4.2 0 0 1 7.5 2.5c0 5.4-7.5 10-7.5 10z"/></svg></span>
+              <span class="app-label">Date</span>
+              <span class="app-arrow">›</span>
+            </button>
+            </div>
+          </div>
+          <button class="phone-close" type="button" data-close>Tutup HP</button>
+        </section>
+
+        <section id="phone-quest" class="phone-page" hidden>
+          <header class="phone-bar">
+            <button class="phone-back" type="button" data-back>‹ Kembali</button>
+            <b>Quest</b>
+          </header>
+          <div id="phone-quest-list" class="phone-scroll"></div>
+          <button class="phone-close" type="button" data-close>Tutup HP</button>
+        </section>
+
+        <section id="phone-portal" class="phone-page" hidden>
+          <header class="phone-bar">
+            <button class="phone-back" type="button" data-back>‹ Kembali</button>
+            <b>Portal</b>
+          </header>
+          <div id="portal-list" class="phone-scroll portal-list"></div>
+          <button class="phone-close" type="button" data-close>Tutup HP</button>
+        </section>
+
+        <section id="phone-search" class="phone-page" hidden>
+          <header class="phone-bar">
+            <button class="phone-back" type="button" data-back>‹ Kembali</button>
+            <b>Date</b>
+          </header>
+          <div class="date-stage">
+            <article id="date-card" class="date-card">
+              <div id="date-photo" class="date-photo">
+                <img id="date-img" alt="">
+                <span id="date-badge" class="date-badge">❤️ Cari Pasangan</span>
+                <button id="date-profile-open" class="date-profile-open" type="button">Lihat Profil</button>
+              </div>
+              <div class="date-body">
+                <div class="date-name"><b id="date-name">-</b><span id="date-age">-</span></div>
+                <p id="date-job" class="date-job">-</p>
+                <div id="date-partner" class="date-partner" hidden>
+                  <div class="dp-row"><span>Status: <b id="date-status">Baru Kenal</b></span><span><b id="date-pct">0%</b></span></div>
+                  <div class="dp-bar"><i id="date-bar-fill"></i></div>
+                  <button id="date-open-chat" class="date-chatbtn" type="button">Buka Chat</button>
+                </div>
+                <p id="date-note" class="date-note" hidden></p>
+                <div id="date-actions" class="date-actions">
+                  <button id="date-skip" class="date-skip" type="button">SKIP</button>
+                  <button id="date-accept" class="date-accept" type="button">TERIMA</button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div id="date-profile" class="date-profile" hidden>
+            <div class="dpf-head">
+              <b id="profile-title">Profil</b>
+              <button id="date-profile-close" class="dpf-close" type="button" aria-label="Tutup profil">✕</button>
+            </div>
+            <div class="dpf-body">
+              <dl class="date-facts">
+                <div><dt>Kepribadian</dt><dd id="date-personality">-</dd></div>
+                <div><dt>Sifat dan kebiasaan</dt><dd id="date-habits">-</dd></div>
+                <div><dt>Hobi</dt><dd id="date-hobbies">-</dd></div>
+                <div><dt>Kesukaan</dt><dd id="date-likes">-</dd></div>
+                <div><dt>Ketidaksukaan</dt><dd id="date-dislikes">-</dd></div>
+                <div><dt>Makanan favorit</dt><dd id="date-food">-</dd></div>
+                <div><dt>Minat</dt><dd id="date-interests">-</dd></div>
+                <div><dt>Deskripsi</dt><dd id="date-bio">-</dd></div>
+              </dl>
+            </div>
+          </div>
+          <button class="phone-close" type="button" data-close>Tutup HP</button>
+        </section>
+
+        <section id="phone-chat" class="phone-page" hidden>
+          <header class="phone-bar chat-bar">
+            <button class="phone-back" type="button" data-back>‹ Kembali</button>
+            <b class="chat-title"><span class="chat-title-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></svg></span>Chat</b>
+          </header>
+          <div id="chat-list" class="phone-scroll chat-list"></div>
+          <div id="chat-thread" class="chat-thread" hidden>
+            <header class="chat-head">
+              <button id="chat-back" class="chat-back" type="button">‹ Kembali</button>
+              <img id="chat-img" class="chat-avatar" alt="">
+              <div class="chat-who">
+                <b id="chat-name">-</b>
+                <span class="chat-status"><i class="chat-dot" aria-hidden="true"></i><small id="chat-status">-</small></span>
+              </div>
+              <span class="chat-menu" aria-hidden="true"><i></i><i></i><i></i></span>
+            </header>
+            <div class="chat-prog" aria-label="Tingkat kedekatan">
+              <span class="cp-label">❤️ Kedekatan:</span>
+              <div class="cp-bar"><i id="chat-pct-fill"></i></div>
+              <b id="chat-pct">0%</b>
+              <span id="chat-gain" class="chat-gain" aria-hidden="true"></span>
+            </div>
+            <div id="chat-pacrow" class="chat-pacrow">
+              <span id="chat-lock" class="chat-lock">🔒 PACARAN</span>
+              <button id="chat-pacaran" class="chat-pacaran" type="button" hidden>❤️ PACARAN</button>
+            </div>
+            <div id="chat-msgs" class="chat-msgs"></div>
+            <div id="chat-typing" class="chat-typing" hidden><span></span><span></span><span></span></div>
+            <div id="chat-hints" class="chat-hints"></div>
+            <form id="chat-form" class="chat-form" autocomplete="off">
+              <div class="chat-field">
+                <span class="chat-emoji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M8 14.2c1 1.4 2.4 2.1 4 2.1s3-.7 4-2.1"/><path d="M9 9.2h.01M15 9.2h.01" stroke-width="2.6"/></svg></span>
+                <input id="chat-input" type="text" maxlength="200" placeholder="Ketik pesan..." aria-label="Ketik pesan">
+              </div>
+              <button id="chat-send" class="chat-send" type="submit" aria-label="Kirim"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 11.3 20.2 3.6c.8-.4 1.6.4 1.2 1.2l-7.7 16.8c-.4.9-1.7.8-1.9-.2l-1.4-6.3-6.3-1.4c-1-.2-1.1-1.5-.2-1.9z"/></svg></button>
+            </form>
+          </div>
+          <button class="phone-close" type="button" data-close>Tutup HP</button>
+        </section>
+
+        <div id="date-match" class="date-match" hidden>
+          <div class="dm-card">
+            <div class="dm-heart" aria-hidden="true">❤</div>
+            <img id="date-match-img" alt="">
+            <b id="date-match-title">Pasangan ditemukan!</b>
+            <span id="date-match-name">-</span>
+            <small id="date-match-sub">Sekarang kalian pasangan. Ngobrol di aplikasi Chat, ya.</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sleep-ui" class="sleep-ui" hidden>
+    <p>💤 Tidur nyenyak...</p>
+    <small>Tekan Bangun saat sudah siap.</small>
+  </div>
+
+  <div id="mobile" class="mobile" hidden>
+    <div class="grp">
+      <button data-k="l" aria-label="Kiri">◀</button>
+      <button data-k="r" aria-label="Kanan">▶</button>
+    </div>
+    <div class="grp">
+      <button data-k="crouch" aria-label="Jongkok">▼</button>
+      <button data-k="run" aria-label="Lari">RUN</button>
+      <button data-k="jump" aria-label="Lompat">JUMP</button>
+      <button data-k="int" aria-label="Interaksi">E</button>
+    </div>
+  </div>
+
+  <section id="title" class="screen title">
+    <div class="panel">
+      <div id="title-main">
+        <button id="btn-new" class="btn">New Game</button>
+        <button id="btn-cont" class="btn">Continue</button>
+        <button id="btn-char" class="btn">Ganti Character</button>
+      </div>
+      <div id="title-char" hidden>
+        <p class="char-head">Pilih character</p>
+        <div class="char-opts">
+          <button class="char-opt" type="button" data-char="girl"><img src="assets/idle.png" alt="" /><span>Perempuan</span></button>
+          <button class="char-opt" type="button" data-char="boy"><img src="assets/boy/idle.png" alt="" /><span>Laki-laki</span></button>
+        </div>
+        <button id="btn-confirm" class="btn" type="button">Konfirmasi</button>
+        <button id="btn-char-back" class="btn" type="button">Kembali</button>
+      </div>
+      <p class="hint">A/D atau ◀ ▶ · Space: lompat · Shift: lari · S: jongkok · E: interaksi · B: tas · Esc: pause</p>
+    </div>
+  </section>
+
+  <section id="pause" class="screen pause" hidden>
+    <div class="panel">
+      <h2>Paused</h2>
+      <button id="btn-resume" class="btn">Resume</button>
+      <button id="btn-menu" class="btn">Main Menu</button>
+    </div>
+  </section>
+
+  <script src="characters/data.js"></script>
+  <script src="game.js"></script>
+  <script src="kb.js"></script>
+  <div id="elevator" class="elevator" hidden><img id="elevator-img" alt="" /></div>
+</body>
+</html>

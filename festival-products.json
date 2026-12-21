@@ -1,0 +1,42 @@
+{
+  "_comment": "Harga produk Festival Sekolah. Terpisah dari harga toko (config.json). Ubah price atau name lalu muat ulang game. Gambar ada di assets/products/fs/. category: Makanan atau Minuman (Minuman mengisi bar minuman).",
+  "festival_school": {
+    "products": [
+      {
+        "id": "takoyaki",
+        "name": "Takoyaki",
+        "price": 100,
+        "category": "Makanan",
+        "image": "takoyaki.png"
+      },
+      {
+        "id": "es_serut",
+        "name": "Es Serut",
+        "price": 100,
+        "category": "Minuman",
+        "image": "es_serut.png"
+      },
+      {
+        "id": "permen_kapas",
+        "name": "Permen Kapas",
+        "price": 100,
+        "category": "Makanan",
+        "image": "permen_kapas.png"
+      },
+      {
+        "id": "sosis_bakar",
+        "name": "Sosis Bakar",
+        "price": 100,
+        "category": "Makanan",
+        "image": "sosis_bakar.png"
+      },
+      {
+        "id": "es_kelapa_muda",
+        "name": "Es Kelapa Muda",
+        "price": 100,
+        "category": "Minuman",
+        "image": "es_kelapa_muda.png"
+      }
+    ]
+  }
+}
