@@ -137,6 +137,14 @@
   // Siklus jalan 8 frame untuk laki-laki (dari video walk cycle, latar sudah transparan).
   for (let n = 1; n <= 8; n++) FILES['b_w' + n] = 'assets/boy/walk_' + n + '.png';
 
+  // Animasi lari (21 frame) dan lompat (naik/turun/mendarat) untuk laki-laki, latar transparan.
+  const BOY_RUN_N = 21;
+  const BOY_AIR = { jump: 8, fall: 4, land: 4 };
+  for (let n = 1; n <= BOY_RUN_N; n++) FILES['b_run' + n] = 'assets/boy/run_' + String(n).padStart(2, '0') + '.png';
+  Object.keys(BOY_AIR).forEach(k => {
+    for (let n = 1; n <= BOY_AIR[k]; n++) FILES['b_' + k + n] = 'assets/boy/' + k + '_' + n + '.png';
+  });
+
   // Perempuan tetap memakai dua frame jalan yang bergantian, seperti sebelumnya.
   const GIRL_FRAME = { runA: 'walk', fall: 'crouch2', w1: 'walk', w2: 'walk2', w3: 'walk', w4: 'walk2',
     w5: 'walk', w6: 'walk2', w7: 'walk', w8: 'walk2' };
@@ -146,8 +154,24 @@
   let charSel = 'girl';
   try { if (localStorage.getItem('ourCityDays.char') === 'boy') charSel = 'boy'; } catch (e) {  }
   function charFrame(k) {
-    if (charSel === 'boy') return BOY_FRAME[k] || 'b_idle';
+    if (charSel === 'boy') return k.startsWith('b_') ? k : (BOY_FRAME[k] || 'b_idle');
     return GIRL_FRAME[k] || k;
+  }
+  // Animasi khusus laki-laki. byVy: frame dipilih dari kecepatan vertikal agar pas dengan fisika lompat.
+  const rng = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
+  const ANIM_BOY = {
+    run:  { frames: rng('b_run', BOY_RUN_N), fps: 22, s: 1.045 / 3, bob: 0 },
+    jump: { frames: rng('b_jump', BOY_AIR.jump), fps: 1, s: 1.045 / 3, byVy: 'up' },
+    fall: { frames: rng('b_fall', BOY_AIR.fall), fps: 1, s: 1.045 / 3, byVy: 'down' },
+    land: { frames: rng('b_land', BOY_AIR.land), fps: 28, s: 1.045 / 3, once: true }
+  };
+  const animOf = st => (charSel === 'boy' && ANIM_BOY[st]) || ANIM[st] || ANIM.idle;
+  function frameIdx(A) {
+    const n = A.frames.length;
+    if (A.byVy === 'up') return clamp(Math.floor(clamp((P.vy + 690) / 690, 0, 0.999) * n), 0, n - 1);
+    if (A.byVy === 'down') return clamp(Math.floor(clamp(P.vy / 700, 0, 0.999) * n), 0, n - 1);
+    if (A.once) return Math.min(P.frame, n - 1);
+    return P.frame % n;
   }
   function setChar(c) {
     charSel = c;
@@ -1992,9 +2016,9 @@
     if (weak && (P.state === 'walk' || P.state === 'idle')) P.state = 'weak';
 
     if (P.state !== P.prevState) { P.prevState = P.state; P.frame = 0; P.frameT = 0; }
-    const A = ANIM[P.state] || ANIM.idle;
+    const A = animOf(P.state);
     P.frameT += dt;
-    if (P.frameT >= 1 / A.fps) { P.frameT = 0; P.frame = (P.frame + 1) % A.frames.length; }
+    if (P.frameT >= 1 / A.fps) { P.frameT = 0; P.frame = A.once ? Math.min(P.frame + 1, A.frames.length - 1) : (P.frame + 1) % A.frames.length; }
 
     const pc = P.x + P.w / 2;
 
@@ -2106,7 +2130,7 @@
     }
 
     drawPortalFx();
-    const A = ANIM[P.state] || ANIM.idle;
+    const A = animOf(P.state);
     const pBob = A.bob ? -Math.abs(Math.sin(P.anim)) * 3 * A.bob : 0;
     const boySleep = charSel === 'boy' && IMG.b_sleep;
     if (sleeping && (boySleep || IMG.sleep)) {
@@ -2126,7 +2150,7 @@
       }
       g.restore();
     }
-    else if (!sleeping) drawImg(charFrame(A.frames[P.frame % A.frames.length]), indoor() ? A.s * INDOOR_SCALE : A.s, P.x + P.w / 2, P.y + P.h, P.face, pBob, A.lean, A.breathe, '');
+    else if (!sleeping) drawImg(charFrame(A.frames[frameIdx(A)]), indoor() ? A.s * INDOOR_SCALE : A.s, P.x + P.w / 2, P.y + P.h, P.face, pBob, A.lean, A.breathe, '');
 
     if (!indoor()) {
       g.fillStyle = 'rgba(255,255,255,.75)';
