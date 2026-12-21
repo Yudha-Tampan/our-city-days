@@ -220,7 +220,7 @@
   let wasWeak = false;
   const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
               landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false };
-  const NPC = { x: 0.25 * W - 22, dir: 1, wait: 0, moving: false, anim: 0, face: -1, minX: 0.235 * W, maxX: 0.27 * W };
+  const NPC = NpcLife.createNpc(NpcLife.NPC_DEFS[0], W, time, G.day);
   const req = { jump: 0, int: 0 };
   const kb = {}, tc = {};
   const petals = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 20 + Math.random() * 30 }));
@@ -313,12 +313,14 @@
       G.owned = G.owned || {};
       G.fs = normFs(G.fs);
       G.date = normDate(G.date);
+      G.npc = NpcLife.normalizeRelations(G.npc);
       G.day = Math.max(1, Math.floor(Number(G.day)) || 1);
       if (G.fsDay !== G.day) rotateFest(true);
       sleeping = false; sleepReady = false;
       P.x = clamp(d.x, 0, worldW() - P.w);
       P.y = gnd() - P.h; P.vy = 0; P.ground = true;
       time = d.time;
+      NpcLife.placeNpc(NPC, time, G.day, W);
       return true;
     } catch (e) { return false; }
   }
@@ -418,6 +420,7 @@
 
   function talkNPC() {
     NPC.face = (P.x + P.w / 2) < (NPC.x + 22) ? -1 : 1;
+    if (G.stage >= 2) return talkSocial();
     if (G.stage === 0) {
       say('Sakura', ['Hai! Kamu anak baru di sekitar sini, ya? Aku Sakura.',
                      'Bisa tolong belikan aku Aqua dan Oreo di 24h Convenience? Setelah itu bawa ke sini ya.'],
@@ -507,6 +510,49 @@
     renderBag(); renderQuest(); saveGame();
   }
 
+  function socialEnv(extra) {
+    return Object.assign({
+      minute: time, day: G.day, playerX: P.x + P.w / 2, worldW: W,
+      weather: NpcLife.weatherAt(G.day, time), event: null
+    }, extra);
+  }
+  function runSocial(kind, extra) {
+    const def = NpcLife.NPC_DEFS[0];
+    const res = NpcLife.talk(def, G.npc[def.id], kind, socialEnv(extra));
+    if (!res.ok) return say(def.name, res.lines);
+    G.npc[def.id] = res.rel;
+    if (kind === 'gift') take(extra.giftId, 1);
+    if (res.tierUp) toast('Hubungan dengan ' + def.name + ' naik: ' + NpcLife.TIER_NAME[NpcLife.tierOf(res.rel.aff)]);
+    saveGame();
+    say(def.name, res.lines);
+  }
+  function askDirectionMenu() {
+    const def = NpcLife.NPC_DEFS[0];
+    const options = Object.keys(NpcLife.SPOTS).map(key => ({
+      label: NpcLife.SPOTS[key].label,
+      run: () => runSocial('askDirection', { destKey: key })
+    }));
+    ask(def.name, ['Mau tanya arah ke mana?'], options);
+  }
+  function giftMenu() {
+    const def = NpcLife.NPC_DEFS[0];
+    const items = Object.keys(G.inv).filter(id => G.inv[id] > 0).sort().slice(0, 4);
+    if (!items.length) return say(def.name, ['Kamu belum punya barang untuk diberikan.']);
+    const options = items.map(id => ({ label: itemName(id), run: () => runSocial('gift', { giftId: id }) }));
+    ask(def.name, ['Pilih barang yang mau kamu kasih.'], options);
+  }
+  function talkSocial() {
+    const def = NpcLife.NPC_DEFS[0];
+    const options = [
+      { label: 'Sapa', run: () => runSocial('greeting') },
+      { label: 'Ngobrol santai', run: () => runSocial('smallTalk') },
+      { label: 'Tanya kabarmu', run: () => runSocial('askDay') },
+      { label: 'Tanya arah', run: askDirectionMenu },
+      { label: 'Beri hadiah', run: giftMenu },
+      { label: 'Nanti aja', run: () => {} }
+    ];
+    ask(def.name, ['Hai lagi! Mau ngobrol apa?'], options);
+  }
   function talkFest(key) {
     const q = questOf(key), st = G.fs[key];
     if (!q) return say(FEST_NPC_NAME_DEFAULT, ['Tugas hari ini belum siap. Coba lagi nanti ya.']);
@@ -1193,15 +1239,15 @@
   }
 
   function newGame() {
-    Object.assign(G, { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, inv: {}, cart: {}, owned: {}, fs: freshFs(), day: 1, fsDay: 0, date: freshDate() });
+    Object.assign(G, { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, inv: {}, cart: {}, owned: {}, fs: freshFs(), day: 1, fsDay: 0, date: freshDate(), npc: NpcLife.normalizeRelations(null) });
     dateOrder = []; dateI = 0; chatOpen = false; chatBusy = false; clearTimeout(chatTimer);
     rotateFest(true);
     Object.assign(P, { x: 120, y: GROUND - P.h, vx: 0, vy: 0, face: 1, ground: true, stam: 100, landT: 0, itT: 0 });
-    Object.assign(NPC, { x: 0.25 * W - 22, dir: 1, wait: 0, moving: false, anim: 0, face: -1 });
     inStore = false; inRoom = false; picLoc = null; sleeping = false; sleepReady = false; $('sleep-ui').hidden = true;
     shopOpen = false; bagOpen = false; $('bag').hidden = true;
     closePhone(true);
     time = 420; zoneIdx = -1;
+    NpcLife.resetNpc(NPC, W, time, G.day);
     setScene('game');
     say('', ['Hari baru di kota ini... musim semi baru saja tiba.']);
   }
@@ -1790,14 +1836,7 @@
     const pc = P.x + P.w / 2;
 
     if (!indoor() && !inPic()) {
-      const nc = NPC.x + 22;
-      if (Math.abs(pc - nc) < 160) { NPC.moving = false; NPC.face = pc < nc ? -1 : 1; }
-      else if (NPC.wait > 0) { NPC.wait -= dt; NPC.moving = false; }
-      else {
-        NPC.moving = true; NPC.x += NPC.dir * 55 * dt; NPC.face = NPC.dir; NPC.anim += dt * 55 * 0.09;
-        if (NPC.x > NPC.maxX) { NPC.x = NPC.maxX; NPC.dir = -1; NPC.wait = 1.5; }
-        if (NPC.x < NPC.minX) { NPC.x = NPC.minX; NPC.dir = 1; NPC.wait = 1.5; }
-      }
+      NpcLife.stepNpc(NPC, dt, { playerX: pc, minute: time, day: G.day, worldW: W });
       const zi = ZONES.reduce((a, z, i) => (P.x >= z[1] ? i : a), 0);
       if (zi !== zoneIdx) { zoneIdx = zi; showZone(ZONES[zi][0]); }
     }
