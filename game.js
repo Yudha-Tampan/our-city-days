@@ -22,6 +22,7 @@
 
   let ROOM_PRICE = 650, START_MONEY = 500, QUEST_REWARD = { money: 200, exp: 80 };
   let CHAT_API = { enabled: false, url: 'api/chat', timeoutMs: 50000 };
+  let CHAT_TRAITS = {};
   const STORE_CART_X = 150, STORE_EXIT_X = 344;
   const SAVE_KEY = 'ourCityDays.v3';
 
@@ -191,6 +192,7 @@
       PRODUCT = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
     }
     if (cfg.chatApi && typeof cfg.chatApi === 'object') CHAT_API = Object.assign({}, CHAT_API, cfg.chatApi);
+    if (cfg.chatTraits && typeof cfg.chatTraits === 'object') CHAT_TRAITS = cfg.chatTraits;
     QUEST_LIST[1].reward = '¥' + QUEST_REWARD.money + ' · ' + QUEST_REWARD.exp + ' EXP';
   }
   function loadConfig() {
@@ -1520,6 +1522,8 @@
     const picks = [];
     for (let i = 0; i < pool.length && picks.length < 4; i += Math.max(1, Math.floor(pool.length / 4))) picks.push(pool[i].replies[0]);
     const examples = picks.length ? ['Contoh cara ' + name + ' bicara: ' + picks.map(x => '"' + trimTo(x, 140) + '"').join(' ') + '.'] : [];
+    const traitText = ((p.personality || '') + ' ' + (p.speech || '')).toLowerCase();
+    const traitLines = Object.keys(CHAT_TRAITS).filter(k => traitText.includes(k)).map(k => CHAT_TRAITS[k]);
     const system = [
       'Kamu adalah ' + name + (p.age ? ', berumur ' + p.age + ' tahun' : '') + (p.job ? ', pekerjaanmu ' + p.job : '') + '.',
       'Kepribadianmu: ' + trimTo(p.personality, 220).replace(/\.$/, '') + '.',
@@ -1529,6 +1533,8 @@
       'Kamu bukan asisten dan bukan AI. Kamu adalah ' + name + ' yang sedang ngobrol santai dengan ' + (nick === 'kamu' ? 'lawan bicaramu' : nick) + '. Bicara seperti manusia sungguhan dalam bahasa Indonesia sehari-hari, bukan seperti robot atau customer service.',
       'Balasanmu 3 sampai 4 kalimat dengan gaya chat yang santai, seperti pesan WhatsApp dari orang sungguhan. Tanpa daftar, tanpa judul, dan tanpa memperkenalkan diri secara formal.',
       'Tetap di dalam peranmu sebagai ' + name + ' sepanjang waktu. Fokus pada pesan terakhir dari ' + nick + ' dan jangan melantur ke topik lain. Jangan menjelaskan hal teknis atau memberi nasihat seperti asisten.',
+      'Jawab dulu pertanyaan atau pesan terakhir pemain secara langsung, baru tunjukkan sifatmu lewat reaksi dan sikapmu.',
+      'Sifatmu dalam perilaku: ' + (traitLines.length ? traitLines.join(' ') : 'bersikap sesuai kepribadianmu di atas.'),
       'Jangan pernah menyebut system, prompt, riwayat, karakter, atau AI.'
     ].concat(examples).join(' ');
     const lines = r.msgs.filter(m => !m.sys && m.text).slice(-8)
