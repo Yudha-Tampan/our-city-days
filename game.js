@@ -127,6 +127,10 @@
   });
   Object.assign(FILES, { portal_fx: 'assets/portal-effect.png' });
   Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png', rain_m: 'assets/rain-npc-boy.png' });
+  // NPC payung yang berjalan: 8 frame dari video umbrella walk (latar transparan). Dipakai saat moving.
+  for (let n = 1; n <= 8; n++) FILES['rain_w' + n] = 'assets/rain-npc-walk_' + n + '.png';
+  const RAIN_WALK_S = 1 / 3 * 1.027; // menyamakan tinggi NPC berjalan dengan sprite diam (768px)
+  const RAIN_WALK_FPS = 1.2; // frame per unit walker.anim (walker.anim bertambah travel * 0.09)
   Object.assign(FILES, { hotel1: 'assets/bg-hotel-1.jpg', hotel2: 'assets/bg-hotel-2.jpg' });
 
   Object.assign(FILES, {
@@ -2136,7 +2140,8 @@
         const wBob = walker.moving ? -Math.abs(Math.sin(walker.anim)) * 3 : 0;
         const wLean = walker.moving ? Math.sin(walker.anim * 0.5) * 0.03 : 0;
         g.globalAlpha = walker.alpha;
-        drawImg(walker.def.sprite, 1 / 3, walker.x + 22, GROUND, walker.face, wBob, wLean, !walker.moving, '');
+        const wKey = walker.moving ? 'rain_w' + (Math.floor(walker.anim * RAIN_WALK_FPS) % 8 + 1) : walker.def.sprite;
+        drawImg(wKey, walker.moving ? RAIN_WALK_S : 1 / 3, walker.x + 22, GROUND, walker.face, wBob, wLean, !walker.moving, '');
         g.globalAlpha = 1;
       }
       drawImg('mom', 1 / 3, MOM_X, GROUND, 1, 0, 0, true, '');

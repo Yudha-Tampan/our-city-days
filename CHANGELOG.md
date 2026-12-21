@@ -87,3 +87,8 @@
 
 ## Diubah
 - Saat lemas karena stamina habis, karakter tidak bisa lari atau lompat, dan kecepatan jalannya dibatasi, sama seperti lemas karena lapar/haus.
+
+# Our City Days — v77
+
+## Ditambahkan
+- NPC pemegang payung (pria, pagi saat hujan) kini memakai animasi jalan: 8 frame dari video umbrella walk, dengan latar transparan. Saat diam, NPC tetap memakai sprite lama.
