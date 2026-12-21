@@ -318,3 +318,17 @@ test('Sakura never leaves her walkable bounds while sheltering', () => {
     m += DT;
   }
 });
+
+test('Sakura notices when the player is weak and asks whether they have eaten', () => {
+  const lines = NpcLife.talk(sakuraDef, undefined, 'greeting', {
+    minute: 700, day: 1, playerX: 0, worldW: W, weather: 'cerah', weak: true
+  }).lines.join(' ');
+  assert.match(lines, /lemas|pucat/);
+});
+
+test('Sakura does not mention weakness when the player is fine', () => {
+  const lines = NpcLife.talk(sakuraDef, undefined, 'greeting', {
+    minute: 700, day: 1, playerX: 0, worldW: W, weather: 'cerah', weak: false
+  }).lines.join(' ');
+  assert.doesNotMatch(lines, /lemas|pucat/);
+});

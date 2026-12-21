@@ -27,9 +27,6 @@
   const SAVE_KEY = 'ourCityDays.v3';
 
   const FOOD_GAIN = 30, DRINK_GAIN = 35;
-  const HP_DRAIN = 0.6, HP_REGEN = 0.35, HP_MIN = 10, HP_SLEEP_GAIN = 40;
-  const FOOD_DECAY = 100 / 600, DRINK_DECAY = 100 / 480;
-  const LEMAS_AT = 20;
   const ZONES = [['Jalan Utama', 0], ['Minimarket', 0.10 * W], ['Depan Apartemen', 0.31 * W],
                  ['Area Pohon Sakura', 0.85 * W], ['Jalan Pulang', 0.93 * W]];
   const QUESTS = [
@@ -61,6 +58,8 @@
   ];
   let PRODUCT = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
 
+  const SIDE_QUEST = { title: 'Antar Teh Botol', desc: 'Satpam Mall minta kamu membawa Teh Botol ke pengunjung pantai yang kehausan.', item: 'tehbotol', money: 150, exp: 30 };
+
   const FEST_W = 960;
   const FEST_GROUND = 440;
   const HOTEL1_GROUND = 456;
@@ -73,11 +72,15 @@
   const PIC_IMG = { fest: 'fest', fpantai: 'fpantai', beach: 'beach', mall: 'mall', hotel1: 'hotel1', hotel2: 'hotel2' };
   const FP_STALLS = [{ id: 'es_kelapa_muda', at: 0.15, color: '#2fb5a0' }];
   const BEACH_NPCS = [
-    { img: 'bnpc_m', x: 0.40, name: 'Pengunjung Pantai', lines: ['Pantainya cerah banget hari ini!', 'Enak juga duduk santai sambil lihat ombak.'] },
-    { img: 'bnpc_f', x: 0.60, name: 'Pengunjung Pantai', lines: ['Kalau haus, es kelapa muda di festival pantai segar sekali.'] }
+    { img: 'bnpc_m', x: 0.40, name: 'Pengunjung Pantai', lines: ['Pantainya cerah banget hari ini!', 'Enak juga duduk santai sambil lihat ombak.'],
+      ctx: { hujan: 'Hujan begini ombaknya malah makin besar. Hati-hati, ya.', berawan: 'Langitnya mendung, tapi ombaknya tetap enak dilihat.',
+             malam: 'Malam di pantai sepi, cuma suara ombak. Tenang banget.' } },
+    { img: 'bnpc_f', x: 0.60, name: 'Pengunjung Pantai', lines: ['Kalau haus, es kelapa muda di festival pantai segar sekali.'],
+      ctx: { hujan: 'Aku sempat mau pesan es kelapa tadi, tapi hujan turun. Kabur deh.', siang: 'Panasnya ampun. Es kelapa muda paling pas sekarang.', malam: 'Udah malam, lampu pantai bikin suasananya romantis, ya.' } }
   ];
   const MALL_NPCS = [
-    { img: 'guard', x: 0.36, name: 'Satpam Mall', lines: ['Selamat datang di City Mall!', 'Jaga barang bawaanmu, ya. Di dalam lagi ramai.'] }
+    { img: 'guard', x: 0.36, name: 'Satpam Mall', lines: ['Selamat datang di City Mall!', 'Jaga barang bawaanmu, ya. Di dalam lagi ramai.'],
+      ctx: { hujan: 'Hujan di luar. Kalau mau nunggu reda, mall ini tempat yang aman.', malam: 'Mall buka sampai larut. Tapi jangan lupa istirahat, ya.', full: 'Tasmu kelihatannya penuh. Makan dulu biar ada ruang, ya.' } }
   ];
   const FEST_STALLS = [
     { id: 'takoyaki', at: 0.09, color: '#e0484f' },
@@ -218,7 +221,13 @@
   let inRoom = false, sleeping = false, sleepReady = false, sleepT = 0;
   let phoneOpen = false, phonePage = 'home', phoneTimer = 0;
   const G = { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, inv: {}, cart: {}, owned: {}, day: 1, fsDay: 0, date: null };
-  let wasWeak = false, hpWarned = false;
+  let wasWeak = false, hpWarned = false, lastPeriod = '';
+  const PERIOD_TOAST = {
+    Pagi: 'Pagi sudah tiba. Kota mulai ramai.',
+    Siang: 'Siang hari. Matahari mulai terik.',
+    Sore: 'Sore hari. Lampu-lampu jalan mulai menyala.',
+    Malam: 'Malam sudah tiba. Hati-hati di jalan.'
+  };
   let rainLvl = 0, cloudLvl = 0;
   const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
               landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false };
@@ -344,6 +353,7 @@
       Object.assign(G, d.G);
       G.inv = G.inv || {}; G.cart = G.cart || {};
       G.stage = clamp(G.stage, 0, 2);
+      G.side = ['none', 'active', 'done'].includes(G.side) ? G.side : 'none';
       G.food = clamp(typeof G.food === 'number' ? G.food : 100, 0, 100);
       G.drink = clamp(typeof G.drink === 'number' ? G.drink : 100, 0, 100);
       G.hp = clamp(typeof G.hp === 'number' ? G.hp : 100, 0, 100);
@@ -356,12 +366,28 @@
       G.day = Math.max(1, Math.floor(Number(G.day)) || 1);
       if (G.fsDay !== G.day) rotateFest(true);
       sleeping = false; sleepReady = false;
-      P.x = clamp(d.x, 0, worldW() - P.w);
+      P.x = clamp(Number(d.x) || 0, 0, worldW() - P.w);
       P.y = gnd() - P.h; P.vy = 0; P.ground = true;
-      time = d.time;
+      const savedTime = Number(d.time);
+      time = Number.isFinite(savedTime) ? ((savedTime % 1440) + 1440) % 1440 : 420;
+      G.cart = Vitals.pruneCart(G.cart, cartPriceOf);
+      resetTransient();
       NpcLife.placeNpc(NPC, time, G.day, W);
+      NpcLife.resetWalkers(RAIN_WALKERS);
       return true;
     } catch (e) { return false; }
+  }
+
+  // Membersihkan status sementara (dialog, chat, portal, tas) saat memuat save.
+  function resetTransient() {
+    lastPeriod = '';
+    dlg = null; hideChoices(); $('dialog').hidden = true;
+    clearTimeout(chatTimer); clearTimeout(matchTimer);
+    chatBusy = false; chatOpen = false;
+    $('date-match').hidden = true; $('date-match').classList.remove('show');
+    portalFx = null;
+    bagOpen = false; $('bag').hidden = true;
+    sleepReady = false; $('sleep-ui').hidden = true;
   }
 
   function setScene(s) {
@@ -554,11 +580,12 @@
   function socialEnv(extra) {
     return Object.assign({
       minute: time, day: G.day, playerX: P.x + P.w / 2, worldW: W,
-      weather: NpcLife.weatherAt(G.day, time), event: null, sheltered: !!NPC.sheltered
+      weather: NpcLife.weatherAt(G.day, time), event: null, sheltered: !!NPC.sheltered, weak: isWeak()
     }, extra);
   }
   function runSocial(kind, extra) {
     const def = NpcLife.NPC_DEFS[0];
+    if (kind === 'gift' && giftable(extra.giftId) < 1) return say(def.name, ['Barang itu sudah tidak ada di tasmu.']);
     const res = NpcLife.talk(def, G.npc[def.id], kind, socialEnv(extra));
     if (!res.ok) return say(def.name, res.lines);
     G.npc[def.id] = res.rel;
@@ -575,11 +602,17 @@
     }));
     ask(def.name, ['Mau tanya arah ke mana?'], options);
   }
-  function giftMenu() {
+  const GIFT_PAGE = 3;
+  function giftMenu(page) {
     const def = NpcLife.NPC_DEFS[0];
-    const items = Object.keys(G.inv).filter(id => G.inv[id] > 0).sort().slice(0, 4);
-    if (!items.length) return say(def.name, ['Kamu belum punya barang untuk diberikan.']);
-    const options = items.map(id => ({ label: itemName(id), run: () => runSocial('gift', { giftId: id }) }));
+    const ids = Object.keys(G.inv).filter(id => giftable(id) > 0).sort();
+    if (!ids.length) return say(def.name, ['Kamu belum punya barang untuk diberikan.']);
+    const last = Math.ceil(ids.length / GIFT_PAGE) - 1;
+    const p = clamp(Math.floor(Number(page)) || 0, 0, last);
+    const options = ids.slice(p * GIFT_PAGE, p * GIFT_PAGE + GIFT_PAGE)
+      .map(id => ({ label: itemName(id), run: () => runSocial('gift', { giftId: id }) }));
+    if (p < last) options.push({ label: 'Lainnya ›', run: () => giftMenu(p + 1) });
+    options.push({ label: 'Batal', run: () => {} });
     ask(def.name, ['Pilih barang yang mau kamu kasih.'], options);
   }
   function talkSocial() {
@@ -793,8 +826,47 @@
   function picBackLabel() {
     return { fest: 'Kembali Pulang', fpantai: 'Festival Sekolah', beach: 'Festival Pantai', mall: 'Pantai', hotel1: 'Keluar Mall', hotel2: 'Lantai 1' }[picLoc] || 'Keluar';
   }
-  function talkBeach(i) { const n = BEACH_NPCS[i]; say(n.name, n.lines); }
-  function talkMall(i) { const n = MALL_NPCS[i]; say(n.name, n.lines); }
+  // Dialog NPC pantai dan mall mengikuti cuaca, waktu, dan kondisi tas pemain.
+  function ambientLines(n) {
+    const out = n.lines.slice();
+    const ctx = n.ctx || {};
+    const wx = NpcLife.weatherAt(G.day, time), per = Vitals.periodLabel(time).toLowerCase();
+    const extra = (wx !== 'cerah' && ctx[wx]) || ctx[per] || null;
+    if (extra) out.push(extra);
+    if (ctx.full && bagUsed() >= BAG_SLOTS - 2) out.push(ctx.full);
+    return out;
+  }
+  function talkBeach(i) {
+    const n = BEACH_NPCS[i];
+    if (i === 1 && G.side === 'active') return deliverTea(n);
+    say(n.name, ambientLines(n));
+  }
+  function deliverTea(n) {
+    if (!(G.inv[SIDE_QUEST.item] > 0)) return say(n.name, ['Haus banget dari tadi... Kalau ada teh botol, rasanya pasti enak.']);
+    say(n.name, ['Wah, teh botol! Makasih banyak, kamu baik sekali.'], () => {
+      take(SIDE_QUEST.item, 1);
+      G.side = 'done'; G.money += SIDE_QUEST.money; addExp(SIDE_QUEST.exp);
+      beep('buy');
+      toast('Quest selesai: ' + SIDE_QUEST.title + '! +¥' + SIDE_QUEST.money + ', +' + SIDE_QUEST.exp + ' EXP');
+      renderQuest(); saveGame();
+    });
+  }
+  function talkMall(i) {
+    const n = MALL_NPCS[i];
+    if (i === 0 && G.side === 'none') {
+      return ask(n.name, ['Eh, kamu anak baru di sini, ya? Aku titip satu tugas kecil.',
+        'Ada pengunjung pantai yang kehausan. Bisa tolong bawakan Teh Botol dari 24h Convenience ke sana?'], [
+        { label: 'Baik, saya bantu.', run: () => {
+          G.side = 'active'; beep('quest'); toast('Quest baru: ' + SIDE_QUEST.title);
+          renderQuest(); saveGame();
+          say(n.name, ['Makasih! Dia ada di area pantai, dekat sisi kanan.']);
+        } },
+        { label: 'Nanti saja.', run: () => say(n.name, ['Oke, kalau sempat ya.']) }
+      ]);
+    }
+    if (i === 0 && G.side === 'active') return say(n.name, ['Pengunjung yang kehausan ada di pantai. Jangan sampai teh botolnya kamu minum sendiri, ya.']);
+    say(n.name, ambientLines(n));
+  }
   function roundRectPath(x, y, w, h, r) {
     g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
@@ -967,11 +1039,14 @@
       $('sleep-ui').hidden = true;
       P.x = rx(0.4); P.vx = 0; P.vy = 0; P.y = ROOM_GROUND - P.h; P.ground = true;
       P.stam = 100;
-      G.hp = clamp(G.hp + HP_SLEEP_GAIN, 0, 100);
+      const hungry = isWeak();
+      G.hp = clamp(G.hp + Vitals.wakeRecovery(G.food, G.drink), 0, 100);
       time = 6 * 60 + 30;
       G.day++; rotateFest(false);
       dateMorning();
-      toast('Selamat pagi! Kamu sudah bangun dan merasa segar.');
+      toast(hungry
+        ? 'Kamu bangun dengan perut kosong. Segera makan atau minum.'
+        : 'Selamat pagi! Kamu sudah bangun dan merasa segar.');
       saveGame();
     });
   }
@@ -1016,8 +1091,9 @@
     document.body.classList.remove('shop-open');
     saveGame();
   }
+  const cartPriceOf = id => (PRODUCT[id] ? PRODUCT[id].price : null);
   function cartTotal() {
-    return Object.entries(G.cart).reduce((s, [id, q]) => s + PRODUCT[id].price * q, 0);
+    return Object.entries(G.cart).reduce((s, [id, q]) => s + (cartPriceOf(id) || 0) * q, 0);
   }
   function changeCart(id, delta) {
     const q = clamp((G.cart[id] || 0) + delta, 0, 99);
@@ -1166,13 +1242,20 @@
     if (phoneOpen && phonePage === 'quest') closePhone();
     else openPhone('quest');
   }
+  function sideQuestHtml() {
+    if (G.side === 'none') return '';
+    const done = G.side === 'done';
+    return '<div class="qitem ' + (done ? 'done' : 'active') + '"><div class="qhead"><b>' + SIDE_QUEST.title + '</b>' +
+      '<span class="qstate">' + (done ? 'Selesai' : 'Aktif') + '</span></div>' +
+      '<small>' + SIDE_QUEST.desc + '</small><small class="qreward">Hadiah: ¥' + SIDE_QUEST.money + ' · ' + SIDE_QUEST.exp + ' EXP</small></div>';
+  }
   function renderQuest() {
     const html = QUEST_LIST.map((q, i) => {
       const state = G.stage > i ? 'done' : G.stage === i ? 'active' : 'locked';
       const label = state === 'done' ? 'Selesai' : state === 'active' ? 'Aktif' : 'Terkunci';
       return '<div class="qitem ' + state + '"><div class="qhead"><b>' + q.title + '</b><span class="qstate">' + label + '</span></div>' +
         '<small>' + q.desc + '</small><small class="qreward">Hadiah: ' + q.reward + '</small></div>';
-    }).join('') + festQuestHtml();
+    }).join('') + sideQuestHtml() + festQuestHtml();
     if (html !== lastQuestHtml) { lastQuestHtml = html; $('phone-quest-list').innerHTML = html; }
   }
   function toggleBag() {
@@ -1203,11 +1286,15 @@
       '<button class="eat" type="button" data-id="' + bagSel + '">' + (drink ? 'Minum' : 'Makan') + '</button>';
   }
 
+  // Aqua dan Oreo wajib disimpan untuk quest Sakura (tahap 1).
+  const questReserved = id => (((G.stage === 1 && (id === 'aqua' || id === 'oreo')) ||
+    (G.side === 'active' && id === SIDE_QUEST.item)) ? 1 : 0);
+  const giftable = id => (G.inv[id] || 0) - questReserved(id);
+
   function consume(id) {
     const p = productOf(id);
     if (!p || !(G.inv[id] > 0)) return;
-    const needed = (G.stage === 1 && (id === 'aqua' || id === 'oreo')) ? 1 : 0;
-    if (G.inv[id] <= needed) { beep('fail'); return toast('Item ini untuk quest Sakura-san, belum bisa dimakan.'); }
+    if (G.inv[id] <= questReserved(id)) { beep('fail'); return toast('Item ini untuk quest Sakura-san, belum bisa dimakan.'); }
     take(id, 1);
     const drink = p.cat === 'Minuman';
     if (drink) G.drink = Math.min(100, G.drink + DRINK_GAIN);
@@ -1260,7 +1347,7 @@
     else toast('Tidak ada yang bisa diperiksa di sini.');
   }
 
-  function isWeak() { return G.food < LEMAS_AT || G.drink < LEMAS_AT; }
+  function isWeak() { return Vitals.isWeak(G.food, G.drink); }
 
   function scenePeriod() {
     const t = time;
@@ -1300,7 +1387,7 @@
   }
 
   function newGame() {
-    Object.assign(G, { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, inv: {}, cart: {}, owned: {}, fs: freshFs(), day: 1, fsDay: 0, date: freshDate(), npc: NpcLife.normalizeRelations(null) });
+    Object.assign(G, { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, side: 'none', inv: {}, cart: {}, owned: {}, fs: freshFs(), day: 1, fsDay: 0, date: freshDate(), npc: NpcLife.normalizeRelations(null) });
     dateOrder = []; dateI = 0; chatOpen = false; chatBusy = false; clearTimeout(chatTimer);
     rotateFest(true);
     Object.assign(P, { x: 120, y: GROUND - P.h, vx: 0, vy: 0, face: 1, ground: true, stam: 100, landT: 0, itT: 0 });
@@ -1846,13 +1933,14 @@
 
   function update(dt) {
     time = (time + dt) % 1440;
-    G.food = Math.max(0, G.food - FOOD_DECAY * dt);
-    G.drink = Math.max(0, G.drink - DRINK_DECAY * dt);
-    const weak = isWeak();
+    const period = Vitals.periodLabel(time);
+    if (lastPeriod && period !== lastPeriod) toast(PERIOD_TOAST[period]);
+    lastPeriod = period;
+    const vit = Vitals.vitalsStep({ food: G.food, drink: G.drink, hp: G.hp }, dt, sleeping);
+    G.food = vit.food; G.drink = vit.drink; G.hp = vit.hp;
+    const weak = vit.weak;
     if (weak && !wasWeak) toast('Badan terasa lemas. Makan atau minum dulu.');
     wasWeak = weak;
-    if (weak) G.hp = Math.max(HP_MIN, G.hp - HP_DRAIN * dt);
-    else if (G.food >= 50 && G.drink >= 50 && G.hp < 100) G.hp = Math.min(100, G.hp + HP_REGEN * dt);
     if (G.hp < 30 && !hpWarned) { hpWarned = true; toast('Kondisimu melemah. Segera makan atau minum.'); }
     if (G.hp >= 50) hpWarned = false;
     if (sleeping) { sleepT += dt; if (sleepT > 2) sleepReady = true; }
@@ -2086,7 +2174,7 @@
     const h = Math.floor(time / 60), m = Math.floor(time % 60);
     txt('clock', pad(h) + ':' + pad(m));
     txt('phone-clock', pad(h) + ':' + pad(m));
-    txt('period', h >= 18 || h < 6 ? 'Malam' : h < 10 ? 'Pagi' : h < 15 ? 'Siang' : 'Sore');
+    txt('period', Vitals.periodLabel(time));
     txt('day-chip', 'Hari ' + G.day);
     updateWeather();
     $('btn-phone').classList.toggle('busy', !!dlg && !phoneOpen);

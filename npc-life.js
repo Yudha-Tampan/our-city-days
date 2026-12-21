@@ -75,6 +75,11 @@
     festival: 'Festival sekolah rame banget hari ini!'
   };
 
+  const WEAK_LINES = [
+    'Kamu kelihatan lemas, lho. Udah makan atau minum belum?',
+    'Wajahmu agak pucat. Istirahat dulu sebentar, ya.'
+  ];
+
   const TIER_TONE = ['Salam kenal, ya.', 'Seneng deh ketemu kamu lagi.', 'Kamu udah kayak teman dekat buatku.'];
   const TIER_UP_LINE = ['', 'Kayaknya kita udah jadi teman, nih.', 'Kamu udah kayak sahabat buatku.'];
 
@@ -228,7 +233,8 @@
     const weatherLine = env.weather ? WEATHER_LINES[env.weather] : null;
     const eventLine = env.event ? EVENT_LINES[env.event] : null;
     if (kind === 'greeting') {
-      return compact([pick(LINES.greeting[period], seed), weatherLine, eventLine, TIER_TONE[tier]]);
+      const weakLine = env.weak ? pick(WEAK_LINES, seed) : null;
+      return compact([pick(LINES.greeting[period], seed), weatherLine, eventLine, weakLine, TIER_TONE[tier]]);
     }
     if (kind === 'smallTalk') {
       return compact([pick(LINES.smallTalk[period], seed), weatherLine, eventLine]);

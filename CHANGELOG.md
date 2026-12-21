@@ -25,3 +25,41 @@
 
 ## Tes
 - Tes unit NPC bertambah 4 (perilaku berteduh, kembali ke jadwal, tidak berteduh di malam, dan batas area jalan).
+
+# Our City Days — v70
+
+## Ditambahkan
+- Modul `vitals.js` berisi aturan lapar, haus, HP, dan periode waktu dalam satu tempat, dengan tes sendiri.
+- Sakura memperhatikan pemain yang sedang lemas: saat disapa, ia bertanya apakah pemain sudah makan atau minum.
+- Saat tidur, lapar dan haus turun lebih pelan (30% kecepatan normal), dan HP turun lebih pelan jika pemain tidur dalam keadaan lemas.
+- Bangun dengan perut kosong hanya memulihkan 15 HP (biasanya 40), dengan pesan yang menjelaskan kondisinya.
+- Toast saat periode waktu berganti (Pagi, Siang, Sore, Malam).
+- Menu "Beri hadiah" kini berhalaman: 3 barang per halaman dengan tombol "Lainnya ›".
+
+## Diperbaiki
+- Menu "Beri hadiah" hanya menampilkan 4 jenis barang pertama; barang berikutnya tidak bisa diberikan.
+- Label waktu di HUD sekarang sama dengan periode yang dipakai NPC dan latar. Sebelumnya "Pagi" berakhir pukul 10.00, padahal NPC dan latar berganti pukul 11.00.
+- Memuat save dengan nilai waktu atau posisi yang rusak tidak lagi menghasilkan NaN.
+- Memuat save membersihkan status sementara (dialog, chat, portal, tas, dan popup pasangan) yang bisa tertinggal dari sesi sebelumnya.
+- Keranjang yang berisi produk yang sudah tidak ada di konfigurasi dibuang saat memuat save, sehingga total belanja tidak error.
+- Barang yang dibutuhkan untuk quest Sakura (Aqua dan Oreo saat tahap 1) dijaga agar tidak bisa dimakan atau diberikan. Menu sosial dengan Sakura baru terbuka di tahap 2, jadi ini pengaman tambahan.
+
+## Tes
+- Tes `vitals.test.js` baru: 10 tes untuk periode waktu, peluruhan saat tidur, HP, pemulihan saat bangun, dan pembersihan keranjang.
+- Tes NPC bertambah 2 (sapaan saat lemas dan saat sehat).
+
+# Our City Days — v71
+
+## Ditambahkan
+- Dialog NPC di Pantai dan City Mall kini menanggapi cuaca dan waktu. Misalnya, pengunjung pantai berkomentar saat hujan atau malam, dan pengunjung lain menyebut panas di siang hari.
+- Satpam Mall menyarankan pemain makan dulu jika tas hampir penuh.
+
+## Diperbaiki
+- Dialog NPC pantai dan mall tidak lagi sama setiap kali diajak bicara.
+
+# Our City Days — v72
+
+## Ditambahkan
+- Quest sampingan "Antar Teh Botol". Satpam City Mall meminta pemain membawa Teh Botol dari 24h Convenience ke pengunjung pantai yang kehausan. Hadiahnya ¥150 dan 30 EXP.
+- Teh Botol untuk quest ini dijaga agar tidak bisa dimakan selama quest aktif.
+- Quest sampingan muncul di aplikasi Quest, dan statusnya tersimpan di save.
