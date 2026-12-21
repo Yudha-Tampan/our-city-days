@@ -105,7 +105,8 @@
     land:     { frames: ['crouch'],            fps: 1,  s: 0.75 / 3 },
     crouch:   { frames: ['crouch', 'crouch2'], fps: 3,  s: 0.75 / 3 },
     interact: { frames: ['interact'],          fps: 1,  s: 0.8 / 3 },
-    weak:     { frames: ['weak'],              fps: 1,  s: 1 / 3,    bob: 0.6 }
+    weak:     { frames: ['weak'],              fps: 1,  s: 1 / 3,    bob: 0.6 },
+    weakidle: { frames: ['weak'],              fps: 1,  s: 1 / 3,    bob: 0.6 }
   };
   const FILES = {
     idle: 'assets/idle.png', walk: 'assets/walk.png', walk2: 'assets/walk2.png', run1: 'assets/run1.png',
@@ -136,6 +137,8 @@
   });
   // Siklus jalan 8 frame untuk laki-laki (dari video walk cycle, latar sudah transparan).
   for (let n = 1; n <= 8; n++) FILES['b_w' + n] = 'assets/boy/walk_' + n + '.png';
+  // Siklus jalan lemas (8 frame dari video weak walk cycle, latar transparan).
+  for (let n = 1; n <= 8; n++) FILES['b_wk' + n] = 'assets/boy/weak_' + n + '.png';
 
   // Animasi lari (21 frame) dan lompat (naik/turun/mendarat) untuk laki-laki, latar transparan.
   const BOY_RUN_N = 21;
@@ -167,7 +170,10 @@
     run:  { frames: rng('b_run', BOY_RUN_N), fps: 22, s: 1.045 / 3, bob: 0 },
     jump: { frames: rng('b_jump', BOY_AIR.jump), fps: 1, s: BOY_AIR_S, byVy: 'up' },
     fall: { frames: rng('b_fall', BOY_AIR.fall), fps: 1, s: BOY_AIR_S, byVy: 'down' },
-    land: { frames: rng('b_land', BOY_AIR.land), fps: 28, s: BOY_AIR_S, once: true }
+    land: { frames: rng('b_land', BOY_AIR.land), fps: 28, s: BOY_AIR_S, once: true },
+    // Lemas: siklus jalan pelan (ratio 1.013 menyamakan tinggi karakter dengan sprite jalan).
+    weak:     { frames: rng('b_wk', 8), fps: 6, s: 1 / 3 * 1.013, bob: 0 },
+    weakidle: { frames: ['b_weak'],     fps: 1, s: 1 / 3,         bob: 0.6 }
   };
   const animOf = st => (charSel === 'boy' && ANIM_BOY[st]) || ANIM[st] || ANIM.idle;
   function frameIdx(A) {
@@ -263,7 +269,7 @@
   };
   let rainLvl = 0, cloudLvl = 0;
   const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
-              landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false };
+              landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false, exhausted: false };
   const NPC = NpcLife.createNpc(NpcLife.NPC_DEFS[0], W, time, G.day);
   const RAIN_WALKERS = NpcLife.createWalkers(W);
   const req = { jump: 0, int: 0 };
@@ -1071,7 +1077,7 @@
       sleeping = false; sleepReady = false;
       $('sleep-ui').hidden = true;
       P.x = rx(0.4); P.vx = 0; P.vy = 0; P.y = ROOM_GROUND - P.h; P.ground = true;
-      P.stam = 100;
+      P.stam = 100; P.exhausted = false;
       const hungry = isWeak();
       G.hp = clamp(G.hp + Vitals.wakeRecovery(G.food, G.drink), 0, 100);
       time = 6 * 60 + 30;
@@ -1423,7 +1429,7 @@
     Object.assign(G, { level: 1, exp: 0, money: START_MONEY, hp: 100, food: 100, drink: 100, stage: 0, side: 'none', inv: {}, cart: {}, owned: {}, fs: freshFs(), day: 1, fsDay: 0, date: freshDate(), npc: NpcLife.normalizeRelations(null) });
     dateOrder = []; dateI = 0; chatOpen = false; chatBusy = false; clearTimeout(chatTimer);
     rotateFest(true);
-    Object.assign(P, { x: 120, y: GROUND - P.h, vx: 0, vy: 0, face: 1, ground: true, stam: 100, landT: 0, itT: 0 });
+    Object.assign(P, { x: 120, y: GROUND - P.h, vx: 0, vy: 0, face: 1, ground: true, stam: 100, exhausted: false, landT: 0, itT: 0 });
     inStore = false; inRoom = false; picLoc = null; sleeping = false; sleepReady = false; $('sleep-ui').hidden = true;
     shopOpen = false; bagOpen = false; $('bag').hidden = true;
     closePhone(true);
@@ -1986,11 +1992,15 @@
       if (req.int) { req.int = 0; if (!shopOpen) interact(); }
       const dir = frozen ? 0 : (held('r') ? 1 : 0) - (held('l') ? 1 : 0);
       P.crouch = !frozen && held('crouch') && P.ground;
-      const running = held('run') && P.stam > 0 && dir !== 0 && !P.crouch && !weak;
-      P.vx = dir * (P.crouch ? 55 : running ? 320 : weak ? 105 : 170);
+      // Lemas karena lapar/haus (vitals) atau stamina habis. Stamina habis dicabut saat bar penuh lagi.
+      const lemas = weak || P.exhausted;
+      const running = held('run') && P.stam > 0 && dir !== 0 && !P.crouch && !lemas;
+      P.vx = dir * (P.crouch ? 55 : running ? 320 : lemas ? 105 : 170);
       if (dir) P.face = dir;
       P.stam = running ? Math.max(0, P.stam - 38 * dt) : Math.min(100, P.stam + 22 * dt);
-      if (req.jump && P.ground && !P.crouch && !frozen && !weak) { P.vy = -690; P.ground = false; }
+      if (P.stam <= 0) P.exhausted = true;
+      else if (P.stam >= 100) P.exhausted = false;
+      if (req.jump && P.ground && !P.crouch && !frozen && !lemas) { P.vy = -690; P.ground = false; }
     }
     req.jump = 0;
 
@@ -2017,7 +2027,7 @@
       : P.crouch ? 'crouch'
       : Math.abs(P.vx) > 200 ? 'run'
       : Math.abs(P.vx) > 1 ? 'walk' : 'idle';
-    if (weak && (P.state === 'walk' || P.state === 'idle')) P.state = 'weak';
+    if ((weak || P.exhausted) && (P.state === 'walk' || P.state === 'idle')) P.state = P.state === 'walk' ? 'weak' : 'weakidle';
 
     if (P.state !== P.prevState) { P.prevState = P.state; P.frame = 0; P.frameT = 0; }
     const A = animOf(P.state);

@@ -78,3 +78,12 @@
 ## Diperbaiki
 - Animasi lompat, jatuh, dan mendarat untuk karakter laki-laki sebelumnya terpotong di bagian atas saat puncak lompatan (kepala dan tangan keluar dari kanvas sprite), sehingga karakter terlihat hilang. Frame udara kini dibuat ulang dari video jump cycle baru dengan kanvas yang lebih tinggi.
 - Ukuran karakter saat di udara disesuaikan (faktor 1.231) agar sama dengan ukuran saat berjalan.
+
+# Our City Days — v76
+
+## Ditambahkan
+- Animasi lemas untuk karakter laki-laki: siklus jalan 8 frame dari video weak walk cycle, dan sprite diam lemas.
+- Karakter menjadi lemas saat stamina habis (lari sampai bar kosong). Kondisi lemas hilang saat bar stamina penuh lagi.
+
+## Diubah
+- Saat lemas karena stamina habis, karakter tidak bisa lari atau lompat, dan kecepatan jalannya dibatasi, sama seperti lemas karena lapar/haus.
