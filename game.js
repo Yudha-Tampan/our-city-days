@@ -293,7 +293,11 @@
 
   function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
   function saveGame() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ x: P.x, inStore, inRoom, picLoc, G, time })); } catch (e) {  }
+    try {
+      const raw = JSON.stringify({ x: P.x, inStore, inRoom, picLoc, G, time });
+      localStorage.setItem(SAVE_KEY, raw);
+      if (window.cloudSave) window.cloudSave(raw);
+    } catch (e) {  }
   }
   function loadGame() {
     try {
