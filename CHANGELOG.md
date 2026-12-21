@@ -63,3 +63,12 @@
 - Quest sampingan "Antar Teh Botol". Satpam City Mall meminta pemain membawa Teh Botol dari 24h Convenience ke pengunjung pantai yang kehausan. Hadiahnya ¥150 dan 30 EXP.
 - Teh Botol untuk quest ini dijaga agar tidak bisa dimakan selama quest aktif.
 - Quest sampingan muncul di aplikasi Quest, dan statusnya tersimpan di save.
+
+# Our City Days — v73
+
+## Ditambahkan
+- Animasi jalan baru untuk karakter laki-laki: 8 frame dari video walk cycle, dengan latar hijau dihapus (transparan). Ukuran dan posisi kaki dibuat sama dengan sprite lama.
+
+## Diubah
+- Perempuan tetap memakai dua frame jalan yang bergantian, seperti sebelumnya, sekarang lewat peta frame yang sama dengan laki-laki.
+- Kecepatan animasi jalan: 8 frame per detik.

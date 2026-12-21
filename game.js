@@ -98,7 +98,7 @@
 
   const ANIM = {
     idle:     { frames: ['idle'],              fps: 1,  s: 1 / 3,    breathe: true },
-    walk:     { frames: ['walk', 'walk2'],     fps: 7,  s: 1 / 3,    bob: 1 },
+    walk:     { frames: ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'], fps: 8, s: 1 / 3, bob: 1 },
     run:      { frames: ['runA', 'run1'],      fps: 11, s: 1 / 3,    bob: 1.6, lean: 0.06 },
     jump:     { frames: ['jump'],              fps: 1,  s: 1 / 3 },
     fall:     { frames: ['fall'],              fps: 1,  s: 1 / 3,    lean: 0.2 },
@@ -134,9 +134,14 @@
     b_crouch: 'assets/boy/crouch.png', b_interact: 'assets/boy/interact.png', b_weak: 'assets/boy/weak.png',
     b_sleep: 'assets/boy/sleep.png'
   });
+  // Siklus jalan 8 frame untuk laki-laki (dari video walk cycle, latar sudah transparan).
+  for (let n = 1; n <= 8; n++) FILES['b_w' + n] = 'assets/boy/walk_' + n + '.png';
 
-  const GIRL_FRAME = { runA: 'walk', fall: 'crouch2' };
-  const BOY_FRAME = { idle: 'b_idle', walk: 'b_walk', walk2: 'b_walk', runA: 'b_runstop', run1: 'b_run1', jump: 'b_jump',
+  // Perempuan tetap memakai dua frame jalan yang bergantian, seperti sebelumnya.
+  const GIRL_FRAME = { runA: 'walk', fall: 'crouch2', w1: 'walk', w2: 'walk2', w3: 'walk', w4: 'walk2',
+    w5: 'walk', w6: 'walk2', w7: 'walk', w8: 'walk2' };
+  const BOY_FRAME = { idle: 'b_idle', w1: 'b_w1', w2: 'b_w2', w3: 'b_w3', w4: 'b_w4', w5: 'b_w5', w6: 'b_w6',
+    w7: 'b_w7', w8: 'b_w8', runA: 'b_runstop', run1: 'b_run1', jump: 'b_jump',
     fall: 'b_fall', crouch: 'b_crouch', crouch2: 'b_crouch', interact: 'b_interact', weak: 'b_weak' };
   let charSel = 'girl';
   try { if (localStorage.getItem('ourCityDays.char') === 'boy') charSel = 'boy'; } catch (e) {  }
