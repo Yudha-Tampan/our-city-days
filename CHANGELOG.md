@@ -92,3 +92,8 @@
 
 ## Ditambahkan
 - NPC pemegang payung (pria, pagi saat hujan) kini memakai animasi jalan: 8 frame dari video umbrella walk, dengan latar transparan. Saat diam, NPC tetap memakai sprite lama.
+
+# Our City Days — v78
+
+## Diperbaiki
+- NPC pemegang payung (pria, pagi saat hujan) tidak lagi keluar dari layar saat berjalan. Sebelumnya NPC bisa berjalan jauh di luar layar, sehingga terlihat tiba-tiba hilang lalu muncul lagi dari tepi. Kini NPC berpatroli bolak-balik di dalam area layar pemain.

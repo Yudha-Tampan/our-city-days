@@ -2046,7 +2046,7 @@
       if (zi !== zoneIdx) { zoneIdx = zi; showZone(ZONES[zi][0]); }
     }
 
-    const rainEnv = { minute: time, day: G.day, worldW: W, playerX: pc, weather: NpcLife.weatherAt(G.day, time), outdoor: !indoor() && !inPic() };
+    const rainEnv = { minute: time, day: G.day, worldW: W, playerX: pc, weather: NpcLife.weatherAt(G.day, time), outdoor: !indoor() && !inPic(), view: { left: cam, right: cam + VW } };
     for (const walker of RAIN_WALKERS) NpcLife.updateWalker(walker, dt, rainEnv);
 
     const target = inPic() ? (VW > FEST_W ? festLeft() : clamp(pc - VW / 2, 0, FEST_W - VW))

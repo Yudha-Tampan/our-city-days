@@ -302,6 +302,7 @@
     waitT: 0,
     face: 1,
     dir: 1,
+    patrol: 1,
     moving: false,
     anim: 0,
     nearT: 0,
@@ -320,6 +321,7 @@
     walker.waitT = 0;
     walker.nearT = 0;
     walker.face = 1;
+    walker.patrol = 1;
     walker.moving = false;
     walker.anim = 0;
     walker.targetPx = walkerTargetPx(walker, worldW);
@@ -333,6 +335,19 @@
     walker.wp += walker.step;
   };
 
+  // Batas x walker agar tetap di dalam layar pemain (env.view = {left, right} dalam px dunia).
+  // Tanpa ini NPC bisa berjalan keluar layar lalu muncul lagi dari tepi.
+  const VIEW_MARGIN = 60;
+  const viewBounds = (walker, env) => {
+    if (!env.view) return null;
+    const walkLo = walker.def.walk[0] * env.worldW - NPC_HALF;
+    const walkHi = walker.def.walk[1] * env.worldW - NPC_HALF;
+    const lo = Math.max(walkLo, env.view.left + VIEW_MARGIN - NPC_HALF);
+    let hi = Math.min(walkHi, env.view.right - VIEW_MARGIN - NPC_HALF);
+    if (hi < lo) hi = lo = clamp((env.view.left + env.view.right) / 2 - NPC_HALF, walkLo, walkHi);
+    return { lo, hi };
+  };
+
   const updateWalker = (walker, dt, env) => {
     const wanted = rainWalkerWanted(env);
     const fade = dt / WALKER_FADE;
@@ -343,6 +358,9 @@
       return;
     }
     if (!wanted || !env.outdoor) return;
+
+    const bounds = viewBounds(walker, env);
+    if (bounds) walker.x = clamp(walker.x, bounds.lo, bounds.hi);
 
     if (walker.waitT > 0) {
       walker.waitT -= dt;
@@ -359,12 +377,19 @@
       return;
     }
 
-    const gap = walker.targetPx - walker.x;
+    // Titik tujuan di luar layar: walker patroli bolak-balik di tepi layar, bukan keluar layar.
+    const inView = !bounds || (walker.targetPx >= bounds.lo && walker.targetPx <= bounds.hi);
+    const goal = inView ? walker.targetPx : (walker.patrol > 0 ? bounds.hi : bounds.lo);
+    const gap = goal - walker.x;
     if (Math.abs(gap) < ARRIVE_EPS) {
       walker.moving = false;
       walker.waitT = WALKER_WAIT;
-      advanceWalker(walker);
-      walker.targetPx = walkerTargetPx(walker, env.worldW);
+      if (inView) {
+        advanceWalker(walker);
+        walker.targetPx = walkerTargetPx(walker, env.worldW);
+      } else {
+        walker.patrol = -walker.patrol;
+      }
       return;
     }
 
