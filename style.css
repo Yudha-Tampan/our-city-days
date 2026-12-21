@@ -1276,3 +1276,43 @@ html.kb-open.kb-tight #phone-chat .chat-form .chat-send svg{width:12px;height:12
 html.kb-open.kb-tight #phone-chat .chat-msgs{flex:0 0 12px;height:12px}
 html.kb-open.kb-tight #phone-chat .msg-row{height:12px}
 html.kb-open.kb-tight #phone-chat .bubble{line-height:12px}
+.phone-screen>#phone-home .home-top{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 4px;min-height:36px}
+.phone-screen>#phone-home .home-hello{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#fff;text-shadow:0 2px 10px rgba(20,8,70,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.phone-screen>#phone-home .login-chip{flex:none;max-width:60%;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:linear-gradient(135deg,rgba(255,255,255,.32),rgba(255,255,255,.1));color:#fff;font-family:inherit;font-size:12.5px;font-weight:800;white-space:nowrap;cursor:pointer;box-shadow:0 8px 18px rgba(20,8,70,.28),inset 0 1px 0 rgba(255,255,255,.6);transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+.phone-screen>#phone-home .login-chip:hover{transform:translateY(-1px);box-shadow:0 10px 22px rgba(20,8,70,.32),0 0 16px rgba(190,160,255,.55)}
+.phone-screen>#phone-home .login-chip:active{transform:scale(.95)}
+.phone-screen>#phone-home .login-chip:disabled{opacity:.7;cursor:wait}
+.phone-screen>#phone-home .login-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff5fa2;box-shadow:0 0 10px rgba(255,95,162,.85);transition:background .3s ease,box-shadow .3s ease}
+.phone-screen>#phone-home .login-chip.on .login-dot{background:#7ef0b0;box-shadow:0 0 10px rgba(126,240,176,.9)}
+@media (max-height:520px) and (min-aspect-ratio:1/1){
+  .phone-screen>#phone-home .home-scroll{grid-template-rows:auto auto auto}
+  .phone-screen>#phone-home .phone-info{grid-row:2/4}
+  .phone-screen>#phone-home .phone-apps{grid-row:2}
+  .phone-screen>#phone-home .home-date{grid-row:3}
+  .phone-screen>#phone-home .home-top{min-height:28px}
+  .phone-screen>#phone-home .login-chip{height:28px;font-size:11px;padding:0 11px}
+  .phone-screen>#phone-home .home-hello{font-size:10.5px}
+}
+@media (max-height:520px) and (min-aspect-ratio:1/1){
+  .phone-screen>#phone-home .home-scroll{gap:6px;padding:2px 4px 4px}
+  .phone-screen>#phone-home .home-top{min-height:24px;padding:0 2px}
+  .phone-screen>#phone-home .home-hello{display:none}
+  .phone-screen>#phone-home .login-chip{height:24px;font-size:10.5px;padding:0 10px;gap:6px}
+  .phone-screen>#phone-home .login-dot{width:6px;height:6px}
+  .phone-screen>#phone-home .phone-info{padding:8px 12px;gap:1px 8px}
+  .phone-screen>#phone-home #phone-date{font-size:15px}
+  .phone-screen>#phone-home #phone-year{font-size:11px}
+  .phone-screen>#phone-home #phone-gameday{margin-top:1px;padding:2px 8px;font-size:10px}
+  .phone-screen>#phone-home #phone-clock{font-size:22px}
+  .phone-screen>#phone-home .phone-money{margin-top:4px;padding:5px 10px}
+  .phone-screen>#phone-home .phone-money b{font-size:13px}
+  .phone-screen>#phone-home .phone-money span{font-size:9.5px}
+  .phone-screen>#phone-home .app-tile{min-height:0;padding:6px 4px;gap:4px;border-radius:16px}
+  .phone-screen>#phone-home .app-icon{width:30px;height:30px}
+  .phone-screen>#phone-home .app-icon svg{width:15px;height:15px}
+  .phone-screen>#phone-home .tile-portal .app-img{width:30px;height:30px}
+  .phone-screen>#phone-home .app-label{font-size:10.5px}
+  .phone-screen>#phone-home .home-date .app-tile{padding:5px 10px;gap:8px}
+  .phone-screen>#phone-home .home-date .app-icon{width:30px;height:30px}
+  .phone-screen>#phone-home .home-date .app-label{font-size:12px}
+}
