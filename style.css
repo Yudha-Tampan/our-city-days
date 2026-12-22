@@ -504,6 +504,33 @@ body.shop-open .quest{display:none}
 .app-tile.tile-date:hover{box-shadow:0 18px 34px rgba(20,8,60,.45),0 0 22px rgba(255,140,190,.7),inset 0 1px 0 rgba(255,255,255,.7)}
 .tile-date .app-icon{background:linear-gradient(145deg,#ffe3f0,#ff7fb5);color:#7a1450}
 .tile-date .app-icon svg{width:58%;height:58%}
+.app-tile.tile-admin{border-color:rgba(140,255,200,.9)}
+.app-tile.tile-admin:hover{box-shadow:0 18px 34px rgba(20,8,60,.45),0 0 22px rgba(90,230,160,.7),inset 0 1px 0 rgba(255,255,255,.7)}
+.tile-admin .app-icon{background:linear-gradient(145deg,#dcffe9,#4ade80);color:#14532d}
+.tile-admin .app-icon svg{width:58%;height:58%}
+.admin-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.admin-email{font-size:12px;font-weight:700;opacity:.92;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 4px rgba(20,8,60,.35)}
+.admin-refresh{flex:none;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.18);
+  color:#fff;font-family:inherit;font-weight:700;font-size:12px;cursor:pointer}
+.admin-refresh:hover{background:rgba(255,255,255,.34)}
+.admin-refresh:disabled{opacity:.55;cursor:wait}
+.admin-search{width:100%;box-sizing:border-box;padding:10px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.5);
+  background:rgba(255,255,255,.92);color:var(--ink);font-family:inherit;font-size:13px;outline:none}
+.admin-list .admin-user{background:rgba(255,255,255,.96);margin:7px 0;color:var(--ink);text-shadow:none;
+  border-radius:16px;box-shadow:0 6px 16px rgba(30,10,70,.18);padding:10px 12px}
+.admin-user .au-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.admin-user .au-name{font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-user .au-money{font-weight:800;color:#15803d;white-space:nowrap}
+.admin-user .au-sub{font-size:11px;opacity:.72;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:2px 0 8px}
+.admin-user .au-row{display:flex;gap:6px}
+.admin-user .au-amt{flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:10px;
+  border:1px solid rgba(30,20,80,.25);font-family:inherit;font-size:13px;outline:none}
+.admin-user .au-btn{flex:none;padding:8px 10px;border-radius:10px;border:0;color:#fff;font-family:inherit;
+  font-weight:800;font-size:12px;cursor:pointer}
+.admin-user .au-add{background:linear-gradient(135deg,#16a34a,#22c55e)}
+.admin-user .au-sub-btn{background:linear-gradient(135deg,#dc2626,#f87171)}
+.admin-user .au-btn:disabled{opacity:.55;cursor:wait}
+.admin-msg{padding:14px;text-align:center;font-weight:700;font-size:13px;text-shadow:0 1px 4px rgba(20,8,60,.35)}
 
 .date-stage{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 .date-card{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-radius:22px;

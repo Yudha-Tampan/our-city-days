@@ -4,3 +4,5 @@ girl-anim-src
 characters/*/*.json
 CHANGELOG.md
 npc-anim-src
+ADMIN.md
+firestore.rules

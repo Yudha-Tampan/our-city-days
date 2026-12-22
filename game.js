@@ -1397,8 +1397,9 @@
     txt('phone-money', rupiah(G.money));
   }
   function showPhonePage(name) {
+    if (name === 'admin' && !adminState.isAdmin) name = 'home';
     phonePage = name;
-    const pages = { home: 'phone-home', quest: 'phone-quest', chat: 'phone-chat', portal: 'phone-portal', date: 'phone-search' };
+    const pages = { home: 'phone-home', quest: 'phone-quest', chat: 'phone-chat', portal: 'phone-portal', date: 'phone-search', admin: 'phone-admin' };
     for (const k in pages) $(pages[k]).hidden = k !== name;
     const cur = $(pages[name]);
     cur.classList.remove('page-in'); void cur.offsetWidth; cur.classList.add('page-in');
@@ -1406,7 +1407,115 @@
     if (name === 'portal') renderPortal();
     if (name === 'chat') renderChat();
     if (name === 'date') renderDate(false);
+    if (name === 'admin') renderAdmin(true);
   }
+
+  // --- Panel admin (hanya muncul untuk akun admin, lihat firebase.js) ---
+  let adminState = { isAdmin: false, email: '', uid: null };
+  let adminUsers = [];
+  let adminLoading = false;
+  function applyAdminState(state) {
+    adminState = state || adminState;
+    $('app-admin').hidden = !adminState.isAdmin;
+    txt('admin-email', adminState.email || '-');
+    if (!adminState.isAdmin && phonePage === 'admin') showPhonePage('home');
+  }
+  window.addEventListener('admin-state', e => applyAdminState(e.detail));
+  if (window.adminState) applyAdminState(window.adminState);
+
+  async function renderAdmin(refresh) {
+    const list = $('admin-list');
+    if (!adminState.isAdmin) return;
+    txt('admin-email', adminState.email || '-');
+    if (refresh && !adminLoading) {
+      adminLoading = true;
+      $('admin-refresh').disabled = true;
+      list.innerHTML = '<div class="admin-msg">Memuat daftar user...</div>';
+      try {
+        adminUsers = await window.adminApi.listUsers();
+      } catch (err) {
+        adminUsers = [];
+        list.innerHTML = '<div class="admin-msg">' + esc(err && err.message ? err.message : 'Gagal memuat daftar user.') + '</div>';
+        adminLoading = false;
+        $('admin-refresh').disabled = false;
+        return;
+      }
+      adminLoading = false;
+      $('admin-refresh').disabled = false;
+    }
+    const users = AdminLogic.filterUsers(adminUsers, $('admin-search').value);
+    if (!users.length) {
+      list.innerHTML = '<div class="admin-msg">' +
+        (adminUsers.length ? 'Tidak ada user yang cocok dengan pencarian.' : 'Belum ada user di cloud.') + '</div>';
+      return;
+    }
+    list.innerHTML = users.map(u => {
+      const name = u.name || u.email || ('User ' + u.uid.slice(0, 8));
+      const sub = [u.email, 'Lv ' + u.level, 'UID ' + u.uid.slice(0, 8),
+        u.uid === adminState.uid ? 'kamu (admin)' : ''].filter(Boolean).join(' · ');
+      return '<div class="admin-user" data-uid="' + esc(u.uid) + '">' +
+        '<div class="au-top"><span class="au-name">' + esc(name) + '</span>' +
+        '<span class="au-money">' + rupiah(u.money) + '</span></div>' +
+        '<div class="au-sub">' + esc(sub) + '</div>' +
+        '<div class="au-row">' +
+        '<input class="au-amt" type="number" inputmode="numeric" min="1" step="1" value="1000" aria-label="Jumlah saldo">' +
+        '<button class="au-btn au-add" type="button" data-dir="1">+ Tambah</button>' +
+        '<button class="au-btn au-sub-btn" type="button" data-dir="-1">− Kurang</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  async function adminAdjust(card, dir) {
+    const uid = card.dataset.uid;
+    const user = adminUsers.find(u => u.uid === uid);
+    if (!user) return;
+    const amt = AdminLogic.validateDelta(Math.abs(Number(card.querySelector('.au-amt').value)));
+    if (amt === null) return toast('Isi jumlah yang valid dulu (bilangan bulat, maksimal ' + rupiah(AdminLogic.MAX_DELTA) + ').');
+    const delta = dir * amt;
+    const name = user.name || user.email || ('User ' + uid.slice(0, 8));
+    const next = AdminLogic.adjustMoney(user.money, delta);
+    const ok = window.confirm((delta > 0 ? 'Tambah' : 'Kurangi') + ' saldo ' + name +
+      ' sebesar ' + rupiah(amt) + '?\nSaldo: ' + rupiah(user.money) + ' → ' + rupiah(next));
+    if (!ok) return;
+    const btns = card.querySelectorAll('.au-btn');
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      const res = await window.adminApi.adjustBalance(uid, delta);
+      toast('Saldo ' + name + ' sekarang ' + rupiah(res.money) + '.');
+      if (uid === adminState.uid) {
+        // Saldo sendiri langsung diterapkan tanpa reload; saveGame mengganti
+        // push tertunda supaya tidak menimpa hasil penyesuaian.
+        G.money = res.money;
+        refreshPhoneInfo();
+        saveGame();
+      }
+      await renderAdmin(true);
+    } catch (err) {
+      toast(err && err.message ? err.message : 'Gagal mengubah saldo.');
+      btns.forEach(b => { b.disabled = false; });
+    }
+  }
+
+  // Perubahan save dari cloud (mis. saldo diubah admin saat bermain).
+  // Kalau hanya saldo yang berubah, terapkan langsung tanpa reload.
+  window.onCloudSaveRemote = (raw, updatedAt) => {
+    let local = null;
+    try { local = localStorage.getItem(SAVE_KEY); } catch (e) { }
+    const diff = AdminLogic.moneyOnlyDiff(local, raw);
+    if (!diff || !diff.onlyMoney) return false;
+    try {
+      localStorage.setItem(SAVE_KEY, raw);
+      localStorage.setItem('ourCityDays.cloudAt', String(updatedAt));
+    } catch (e) { }
+    if (scene === 'game' && diff.money !== G.money) {
+      G.money = diff.money;
+      refreshPhoneInfo();
+      toast('Saldo kamu diperbarui admin: ' + rupiah(diff.money));
+    } else if (scene !== 'game') {
+      G.money = diff.money;
+    }
+    return true;
+  };
   function toggleQuest() {
     if (phoneOpen && phonePage === 'quest') closePhone();
     else openPhone('quest');
@@ -2027,6 +2136,14 @@
   $('app-chat').addEventListener('click', () => showPhonePage('chat'));
   $('app-portal').addEventListener('click', () => showPhonePage('portal'));
   $('app-date').addEventListener('click', () => showPhonePage('date'));
+  $('app-admin').addEventListener('click', () => showPhonePage('admin'));
+  $('admin-refresh').addEventListener('click', () => renderAdmin(true));
+  $('admin-search').addEventListener('input', () => renderAdmin(false));
+  $('admin-list').addEventListener('click', e => {
+    const b = e.target.closest('.au-btn');
+    if (!b || b.disabled) return;
+    adminAdjust(b.closest('.admin-user'), Number(b.dataset.dir));
+  });
   $('date-skip').addEventListener('click', dateSkip);
   $('date-profile-open').addEventListener('click', () => { $('date-profile').hidden = false; });
   $('date-profile-close').addEventListener('click', closeProfile);

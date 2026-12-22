@@ -142,6 +142,11 @@
               <span class="app-label">Portal</span>
               <span class="app-arrow">›</span>
             </button>
+            <button id="app-admin" class="app-tile tile-admin" type="button" hidden>
+              <span class="app-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span>
+              <span class="app-label">Admin</span>
+              <span class="app-arrow">›</span>
+            </button>
           </div>
             <div class="home-date">
               <button id="app-date" class="app-tile tile-date" type="button">
@@ -160,6 +165,20 @@
             <b>Quest</b>
           </header>
           <div id="phone-quest-list" class="phone-scroll"></div>
+          <button class="phone-close" type="button" data-close>Tutup HP</button>
+        </section>
+
+        <section id="phone-admin" class="phone-page" hidden>
+          <header class="phone-bar">
+            <button class="phone-back" type="button" data-back>‹ Kembali</button>
+            <b>Panel Admin</b>
+          </header>
+          <div class="admin-head">
+            <span id="admin-email" class="admin-email">-</span>
+            <button id="admin-refresh" class="admin-refresh" type="button">↻ Muat ulang</button>
+          </div>
+          <input id="admin-search" class="admin-search" type="search" placeholder="Cari nama, email, atau UID..." aria-label="Cari user">
+          <div id="admin-list" class="phone-scroll admin-list"></div>
           <button class="phone-close" type="button" data-close>Tutup HP</button>
         </section>
 
@@ -326,6 +345,7 @@
   <script src="vitals.js"></script>
   <script src="npc-life.js"></script>
   <script src="train.js"></script>
+  <script src="admin.js"></script>
   <script src="station-assets.js"></script>
   <script src="girl-assets.js"></script>
   <script src="npc-assets.js"></script>

@@ -190,3 +190,14 @@
 
 ## Tes
 - Seluruh 64 tes yang ada tetap lulus; tidak ada logika baru yang perlu tes tambahan.
+
+# Our City Days — v88
+
+## Ditambahkan
+- Panel admin di dalam HP dalam game, hanya muncul untuk akun admin yang login Google (yudhatampan977@gmail.com). Isinya daftar semua user beserta nama, email, level, dan saldonya, pencarian user, tombol muat ulang, serta tambah/kurang saldo tiap user dengan konfirmasi. User lama tanpa profil tetap muncul dari save cloud-nya.
+- Profil ringkas user (nama, email, saldo, level) dicerminkan ke Firestore `users/{uid}` setiap cloud save, supaya panel admin bisa menampilkan direktori user.
+- Perubahan saldo dari admin langsung terasa di game user yang sedang bermain (pemberitahuan "Saldo kamu diperbarui admin") tanpa reload; mengubah saldo sendiri juga langsung diterapkan.
+- `firestore.rules` + `ADMIN.md`: aturan keamanan Firestore (user hanya bisa mengakses datanya sendiri; hanya admin yang bisa membaca semua user dan mengubah saldo user lain) dan panduan memasangnya di Firebase Console. Panel tidak bisa menampilkan/mengubah saldo user lain sebelum rules dipublish.
+
+## Tes
+- Tes unit baru `tests/admin.test.js` (7 tes: pencocokan email admin, baca save, validasi jumlah, tambah/kurang saldo, gabung direktori user, pencarian, deteksi perubahan saldo saja). Seluruh tes lulus.

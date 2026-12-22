@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Keamanan Our City Days.
+// - Setiap user hanya bisa membaca/menulis save & profilnya sendiri.
+// - Hanya akun admin (email di bawah) yang bisa membaca semua user dan
+//   mengubah saldo user lain lewat panel admin.
+// Menyembunyikan panel admin di game BUKAN pengaman — rules inilah pengamannya.
+// Cara memasang: lihat ADMIN.md.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'yudhatampan977@gmail.com';
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Save game per user: saves/{uid} = { data, updatedAt }
+    match /saves/{uid} {
+      allow read, write: if isOwner(uid) || isAdmin();
+    }
+
+    // Profil ringkas untuk panel admin: users/{uid} = { name, email, money, level, updatedAt }
+    match /users/{uid} {
+      allow read, write: if isOwner(uid) || isAdmin();
+    }
+
+    // Selain itu: ditolak semua.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
