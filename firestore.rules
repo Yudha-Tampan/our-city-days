@@ -1,11 +1,15 @@
 rules_version = '2';
 
 // Keamanan Our City Days.
-// - Setiap user hanya bisa membaca/menulis save & profilnya sendiri.
+// - Setiap user hanya bisa membaca/menulis save & profilnya sendiri, dan
+//   tidak bisa mengubah flag banned miliknya sendiri.
 // - Hanya akun admin (email di bawah) yang bisa membaca semua user dan
 //   mengubah saldo user lain lewat panel admin.
+// - Koleksi backend v91 (auditLog, redeemCodes) hanya diakses server lewat
+//   Firebase Admin SDK, yang melewati rules ini; dari client ditolak.
+// - Pengumuman (config/announcement) boleh dibaca siapa saja, ditulis admin.
 // Menyembunyikan panel admin di game BUKAN pengaman — rules inilah pengamannya.
-// Cara memasang: lihat ADMIN.md.
+// Cara memasang: lihat ADMIN.md dan BACKEND.md.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -28,9 +32,47 @@ service cloud.firestore {
       allow read, write: if isOwner(uid) || isAdmin();
     }
 
-    // Profil ringkas untuk panel admin: users/{uid} = { name, email, money, level, updatedAt }
+    // Profil ringkas: users/{uid} = { name, email, money, level, updatedAt,
+    // banned?, lastDailyDate?, streak?, createdAt? }
+    // Pemilik boleh menulis profilnya, tapi field banned hanya boleh diubah
+    // admin (backend) — pemain yang di-ban tidak bisa membuka ban sendiri.
     match /users/{uid} {
-      allow read, write: if isOwner(uid) || isAdmin();
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isAdmin()
+        || (isOwner(uid)
+            && (!('banned' in request.resource.data)
+                || request.resource.data.banned == false));
+      allow update: if isAdmin()
+        || (isOwner(uid)
+            && (!('banned' in request.resource.data)
+                || request.resource.data.banned == resource.data.get('banned', false)));
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    // Pengumuman global: dibaca publik (termasuk sebelum login), ditulis
+    // hanya admin. Dokumen config lain ditolak.
+    match /config/announcement {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /config/{docId} {
+      allow read, write: if false;
+    }
+
+    // Catatan audit backend: admin boleh membaca, client tidak boleh menulis
+    // (server menulis lewat Admin SDK).
+    match /auditLog/{entryId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Kode redeem + penanda pemakai: khusus server, client tidak boleh
+    // membaca (supaya kode tidak bisa diintip) maupun menulis.
+    match /redeemCodes/{code} {
+      allow read, write: if false;
+      match /redeemedBy/{uid} {
+        allow read, write: if false;
+      }
     }
 
     // Selain itu: ditolak semua.

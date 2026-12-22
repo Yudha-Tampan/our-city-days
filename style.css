@@ -51,9 +51,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:var(--in
 .quest p{margin:4px 0 0;line-height:1.35}
 
 .zone{position:absolute;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%) translateY(-6px);
+  max-width:34vw;overflow:hidden;text-overflow:ellipsis;
   padding:6px 18px;border-radius:999px;background:rgba(74,42,72,.78);color:#fff;font-weight:700;font-size:clamp(11px,2vh,14px);
   opacity:0;transition:opacity .4s,transform .4s;white-space:nowrap;pointer-events:none}
 .zone.show{opacity:1;transform:translateX(-50%) translateY(0)}
+/* v91: di layar sempit (HP landscape) pill nama lokasi turun ke baris kedua,
+   di antara kartu status dan kartu quest, supaya tidak menutupi jam di kanan atas.
+   Toast sudah di +96px, jadi tetap di bawah pill ini. */
+@media (max-width:1400px){
+  .zone{top:calc(max(12px,env(safe-area-inset-top)) + 52px)}
+}
 
 .toasts{position:absolute;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 96px);transform:translateX(-50%);
   display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:min(92vw,560px);z-index:30}
@@ -1370,3 +1377,101 @@ html.kb-open.kb-tight #phone-chat .bubble{line-height:12px}
 
 /* Tombol HP tampak redup saat dialog sedang berjalan */
 .icon-btn.busy{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}
+
+/* --- v91: backend (admin lanjutan, peringkat, hadiah, pengumuman, blokir) --- */
+.app-tile.tile-rank{border-color:rgba(255,214,110,.95)}
+.app-tile.tile-rank:hover{box-shadow:0 18px 34px rgba(20,8,60,.45),0 0 22px rgba(255,196,64,.7),inset 0 1px 0 rgba(255,255,255,.7)}
+.tile-rank .app-icon{background:linear-gradient(145deg,#fff3cf,#f5b921);color:#7a4d00}
+.tile-rank .app-icon svg{width:58%;height:58%}
+.app-tile.tile-reward{border-color:rgba(255,170,210,.95)}
+.app-tile.tile-reward:hover{box-shadow:0 18px 34px rgba(20,8,60,.45),0 0 22px rgba(255,120,190,.7),inset 0 1px 0 rgba(255,255,255,.7)}
+.tile-reward .app-icon{background:linear-gradient(145deg,#ffe0f0,#ff6fb3);color:#7a1450}
+.tile-reward .app-icon svg{width:58%;height:58%}
+
+.admin-mode{flex:none;padding:8px 12px;border-radius:14px;font-size:11.5px;font-weight:700;line-height:1.45;
+  background:rgba(255,243,205,.94);color:#6b4e00;border:1px solid rgba(255,214,110,.8)}
+.admin-mode[hidden]{display:none}
+.admin-scroll{display:flex;flex-direction:column;gap:10px}
+.admin-section{background:rgba(255,255,255,.96);color:var(--ink);text-shadow:none;border-radius:16px;
+  box-shadow:0 6px 16px rgba(30,10,70,.18);padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.admin-sec-title{margin:0;font-size:13.5px;font-weight:800;letter-spacing:.01em}
+.admin-note{padding:8px 4px;text-align:center;font-weight:600;font-size:12px;opacity:.75;line-height:1.5}
+.admin-list .admin-msg{color:var(--ink);text-shadow:none}
+.adm-input{box-sizing:border-box;width:100%;padding:9px 11px;border-radius:11px;border:1px solid rgba(30,20,80,.25);
+  font-family:inherit;font-size:13px;outline:none;background:#fff;color:var(--ink)}
+.adm-input:focus{border-color:#b48bff;box-shadow:0 0 0 3px rgba(180,139,255,.25)}
+.adm-input:disabled{opacity:.55;background:#f1eef7}
+.adm-textarea{resize:vertical;min-height:56px;line-height:1.45}
+.adm-row{display:flex;gap:6px}
+.adm-row .adm-input{flex:1;min-width:0}
+.adm-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.adm-btn{flex:none;padding:9px 13px;border-radius:11px;border:0;font-family:inherit;font-weight:800;
+  font-size:12.5px;cursor:pointer;transition:transform .12s,filter .12s}
+.adm-btn:hover:not(:disabled){filter:brightness(1.07)}
+.adm-btn:active:not(:disabled){transform:scale(.96)}
+.adm-btn:disabled{opacity:.5;cursor:not-allowed}
+.adm-btn-main{background:linear-gradient(135deg,#7c4dff,#b388ff);color:#fff}
+.adm-btn-ghost{background:rgba(30,20,80,.08);color:var(--ink)}
+.adm-btn-wide{width:100%}
+.adm-status{margin:0;font-size:12px;font-weight:600;line-height:1.5;opacity:.85;overflow-wrap:anywhere}
+.adm-status:empty{display:none}
+.adm-reason{margin-top:2px}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.stat-tile{background:linear-gradient(150deg,#f3ecff,#ffe9f4);border:1px solid rgba(180,139,255,.35);
+  border-radius:13px;padding:9px 10px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.stat-tile b{font-size:16px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat-tile span{font-size:10.5px;font-weight:700;opacity:.7;text-transform:uppercase;letter-spacing:.05em}
+.code-list{display:flex;flex-direction:column;gap:5px}
+.code-row{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:7px 10px;border-radius:11px;
+  background:rgba(124,77,255,.07);font-size:12px;font-weight:600}
+.code-row b{font-size:13px;letter-spacing:.04em;overflow-wrap:anywhere}
+.audit-row{padding:7px 10px;border-radius:11px;background:rgba(30,20,80,.05);font-size:12px;font-weight:700;
+  line-height:1.45;overflow-wrap:anywhere}
+.audit-row + .audit-row{margin-top:5px}
+.audit-row small{display:block;font-weight:600;opacity:.68;font-size:11px}
+.admin-user .au-banned{display:inline-block;padding:1px 7px;border-radius:999px;background:#dc2626;color:#fff;
+  font-size:9.5px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
+.admin-user .au-row2{margin-top:6px}
+.admin-user .au-btn2{flex:1;padding:8px 10px;border-radius:10px;border:0;font-family:inherit;
+  font-weight:800;font-size:12px;cursor:pointer;color:#fff}
+.admin-user .au-ban{background:linear-gradient(135deg,#d97706,#f59e0b)}
+.admin-user .au-reset{background:linear-gradient(135deg,#64748b,#94a3b8)}
+.admin-user .au-btn2:disabled{opacity:.45;cursor:not-allowed}
+
+.rank-list{display:flex;flex-direction:column;gap:6px}
+.rank-row{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.96);color:var(--ink);
+  text-shadow:none;border-radius:14px;box-shadow:0 6px 16px rgba(30,10,70,.16);padding:9px 12px}
+.rank-row.self{outline:2px solid #f5b921;background:linear-gradient(150deg,#fff8e1,#ffeef6)}
+.rank-no{flex:none;width:30px;text-align:center;font-weight:800;font-size:15px}
+.rank-name{flex:1;min-width:0;font-weight:800;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-name small{font-weight:700;opacity:.65}
+.rank-lv{flex:none;font-size:11px;font-weight:800;opacity:.7}
+.rank-money{flex:none;font-weight:800;color:#15803d;font-size:13px}
+.reward-scroll{display:flex;flex-direction:column;gap:10px}
+.reward-saldo{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-radius:16px;
+  background:linear-gradient(135deg,rgba(255,255,255,.96),rgba(255,233,244,.96));color:var(--ink);
+  text-shadow:none;box-shadow:0 6px 16px rgba(30,10,70,.18);font-weight:700;font-size:13px}
+.reward-saldo b{font-size:17px;font-weight:800;color:#15803d}
+.reward-desc{margin:0;font-size:12.5px;line-height:1.55;font-weight:600;opacity:.85}
+
+.ann-banner{position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 8px);transform:translateX(-50%);
+  z-index:40;width:min(92vw,520px);display:flex;align-items:flex-start;gap:9px;padding:11px 13px;border-radius:16px;
+  background:linear-gradient(150deg,rgba(255,248,225,.98),rgba(255,233,244,.98));color:var(--ink);
+  border:2px solid rgba(245,185,33,.75);box-shadow:0 14px 34px rgba(30,10,70,.35);
+  animation:toastIn .3s ease}
+.ann-banner[hidden]{display:none}
+.ann-ico{flex:none;font-size:17px;line-height:1.3}
+.ann-banner-text{flex:1;margin:0;font-size:13px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.ann-banner-close{flex:none;border:0;background:rgba(30,20,80,.08);border-radius:999px;width:26px;height:26px;
+  font-family:inherit;font-weight:800;cursor:pointer;color:var(--ink)}
+
+.banned-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(24,8,40,.82);backdrop-filter:blur(4px)}
+.banned-overlay[hidden]{display:none}
+.banned-card{max-width:400px;text-align:center;background:rgba(255,255,255,.97);color:var(--ink);
+  border-radius:24px;padding:30px 26px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.banned-ico{font-size:46px;line-height:1}
+.banned-card h2{margin:14px 0 8px;font-size:21px;font-weight:800}
+.banned-card p{margin:0;font-size:13.5px;line-height:1.6;font-weight:600;opacity:.85}
+.admin-section .admin-user{border:1px solid rgba(30,20,80,.13)}
+.admin-section .admin-search{border:1px solid rgba(30,20,80,.25);background:#fff}

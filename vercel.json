@@ -1,7 +1,22 @@
 {
   "functions": {
+    "api/admin/*.js": {
+      "maxDuration": 30
+    },
+    "api/announcement.js": {
+      "maxDuration": 30
+    },
     "api/chat.js": {
       "maxDuration": 50
+    },
+    "api/daily-reward.js": {
+      "maxDuration": 30
+    },
+    "api/leaderboard.js": {
+      "maxDuration": 30
+    },
+    "api/redeem.js": {
+      "maxDuration": 30
     }
   }
 }

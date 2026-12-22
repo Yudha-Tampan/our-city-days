@@ -483,7 +483,11 @@
   $('prompt').addEventListener('click', () => { const p = getPrompt(); if (p) p.run(); });
 
   function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+  // Saat save cloud asing diterapkan via reload (mis. reset save oleh admin),
+  // save lokal lama tidak boleh menimpa hasil reset saat halaman dimuat ulang.
+  let suppressSave = false;
   function saveGame() {
+    if (suppressSave || window.__cloudReloading) return;
     try {
       const raw = JSON.stringify({ x: P.x, inStore, inRoom, picLoc, G, time });
       localStorage.setItem(SAVE_KEY, raw);
@@ -557,6 +561,7 @@
     $('mobile').hidden = s !== 'game';
     $('btn-cont').disabled = !hasSave();
     if (s === 'pause') saveGame();
+    if (s === 'game') checkAnnouncement();
     updateStoreUI();
   }
 
@@ -1399,7 +1404,7 @@
   function showPhonePage(name) {
     if (name === 'admin' && !adminState.isAdmin) name = 'home';
     phonePage = name;
-    const pages = { home: 'phone-home', quest: 'phone-quest', chat: 'phone-chat', portal: 'phone-portal', date: 'phone-search', admin: 'phone-admin' };
+    const pages = { home: 'phone-home', quest: 'phone-quest', chat: 'phone-chat', portal: 'phone-portal', date: 'phone-search', admin: 'phone-admin', rank: 'phone-rank', reward: 'phone-reward' };
     for (const k in pages) $(pages[k]).hidden = k !== name;
     const cur = $(pages[name]);
     cur.classList.remove('page-in'); void cur.offsetWidth; cur.classList.add('page-in');
@@ -1408,62 +1413,246 @@
     if (name === 'chat') renderChat();
     if (name === 'date') renderDate(false);
     if (name === 'admin') renderAdmin(true);
+    if (name === 'rank') renderLeaderboard();
+    if (name === 'reward') refreshReward();
+  }
+
+  // --- Backend (v91) -------------------------------------------------------
+  // Endpoint /api/* butuh env key di server; sebelum Clara memasangnya server
+  // menjawab 503 backend_not_configured dan semua fitur di bawah fallback
+  // dengan anggun: panel admin memakai jalur Firestore langsung yang lama,
+  // fitur pemain menampilkan catatan "belum aktif". Tanpa polling berulang.
+  const BACKEND_OFF_MSG = 'Fitur ini aktif setelah backend dinyalakan admin.';
+  const isBackendOff = err => !!err && (err.status === 503 || err.status === 0 ||
+    err.code === 'backend_not_configured' || err.code === 'network_error' ||
+    err.code === 'backend_unavailable');
+  const errMsg = (err, fallback) => (err && err.message) ? err.message : fallback;
+  const num0 = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? n : 0; };
+  async function backendCall(method, path, body, opts) {
+    if (typeof window.backendApi !== 'function') {
+      const err = new Error(BACKEND_OFF_MSG);
+      err.status = 0; err.code = 'backend_unavailable';
+      throw err;
+    }
+    const res = await window.backendApi(method, path, body, opts);
+    return res ? res.data : null;
+  }
+  // Terapkan saldo dari server ke game + HUD + save lokal/cloud (pola yang
+  // sama dengan penyesuaian saldo sendiri di panel admin sejak v90).
+  function applyServerMoney(money) {
+    if (!Number.isFinite(Number(money))) return false;
+    G.money = Math.max(0, Math.floor(Number(money)));
+    refreshPhoneInfo();
+    txt('reward-money', rupiah(G.money));
+    saveGame();
+    return true;
+  }
+  // Dorong save lokal ke cloud dulu (best-effort, maks ~3 dtk) supaya server
+  // menghitung redeem/hadiah dari saldo terbaru, bukan salinan lama.
+  async function flushCloudSave() {
+    saveGame();
+    if (typeof window.cloudSaveFlush !== 'function') return;
+    try {
+      await Promise.race([window.cloudSaveFlush(),
+        new Promise(r => setTimeout(r, 3000))]);
+    } catch (e) { }
+  }
+  function fmtWhen(at) {
+    const t = typeof at === 'number' ? at : Date.parse(at);
+    if (!Number.isFinite(t) || t <= 0) return '';
+    return new Date(t).toLocaleString('id-ID',
+      { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   }
 
   // --- Panel admin (hanya muncul untuk akun admin, lihat firebase.js) ---
-  let adminState = { isAdmin: false, email: '', uid: null };
+  let adminState = { isAdmin: false, email: '', name: '', uid: null };
   let adminUsers = [];
   let adminLoading = false;
+  let adminMode = 'unknown'; // 'backend' | 'direct' (fallback Firestore)
+  let adminStats = null;
+  let adminCodes = null;
   function applyAdminState(state) {
     adminState = state || adminState;
     $('app-admin').hidden = !adminState.isAdmin;
     txt('admin-email', adminState.email || '-');
     if (!adminState.isAdmin && phonePage === 'admin') showPhonePage('home');
+    if (adminState.ready) checkAnnouncement();
   }
   window.addEventListener('admin-state', e => applyAdminState(e.detail));
   if (window.adminState) applyAdminState(window.adminState);
 
-  async function renderAdmin(refresh) {
-    const list = $('admin-list');
-    if (!adminState.isAdmin) return;
-    txt('admin-email', adminState.email || '-');
-    if (refresh && !adminLoading) {
-      adminLoading = true;
-      $('admin-refresh').disabled = true;
-      list.innerHTML = '<div class="admin-msg">Memuat daftar user...</div>';
-      try {
-        adminUsers = await window.adminApi.listUsers();
-      } catch (err) {
-        adminUsers = [];
-        list.innerHTML = '<div class="admin-msg">' + esc(err && err.message ? err.message : 'Gagal memuat daftar user.') + '</div>';
-        adminLoading = false;
-        $('admin-refresh').disabled = false;
-        return;
-      }
-      adminLoading = false;
-      $('admin-refresh').disabled = false;
+  const normAdminUser = u => ({
+    uid: String((u && u.uid) || ''),
+    name: String((u && u.name) || ''),
+    email: String((u && u.email) || ''),
+    level: Math.max(1, num0(u && u.level) || 1),
+    money: Math.max(0, num0(u && u.money)),
+    banned: !!(u && u.banned),
+    updatedAt: num0(u && u.updatedAt)
+  });
+
+  function renderAdminMode() {
+    const el = $('admin-mode');
+    if (adminMode === 'direct') {
+      el.hidden = false;
+      el.textContent = 'Mode langsung (backend belum aktif) — daftar & saldo lewat Firestore. Statistik, pengumuman, kode redeem, ban, dan reset save butuh backend.';
+    } else if (adminMode === 'backend') {
+      el.hidden = false;
+      el.textContent = 'Terhubung ke backend ✓';
+    } else el.hidden = true;
+    const off = adminMode === 'direct';
+    for (const id of ['ann-text', 'ann-post', 'ann-clear', 'code-new',
+      'code-amount', 'code-max', 'code-create']) $(id).disabled = off;
+  }
+
+  const AUDIT_LABEL = {
+    balance: 'Ubah saldo', ban: 'Blokir', unban: 'Buka blokir',
+    reset_save: 'Reset save', announcement: 'Pengumuman',
+    redeem_code_create: 'Buat kode', redeem: 'Redeem',
+    daily_reward: 'Hadiah harian'
+  };
+  function renderAdminExtras() {
+    renderAdminMode();
+    const statsBox = $('admin-stats-body');
+    const auditBox = $('admin-audit');
+    if (adminMode === 'direct') {
+      statsBox.innerHTML = '<div class="admin-note">Statistik aktif setelah backend dinyalakan.</div>';
+      auditBox.innerHTML = '<div class="admin-note">Log aktivitas aktif setelah backend dinyalakan.</div>';
+      $('code-list').innerHTML = '<div class="admin-note">Kode redeem aktif setelah backend dinyalakan.</div>';
+      return;
     }
+    if (adminStats === false) {
+      statsBox.innerHTML = '<div class="admin-note">Statistik tidak tersedia saat ini.</div>';
+      auditBox.innerHTML = '<div class="admin-note">Log aktivitas tidak tersedia saat ini.</div>';
+    } else if (adminStats) {
+      const tile = (label, val) => '<div class="stat-tile"><b>' + esc(val) +
+        '</b><span>' + esc(label) + '</span></div>';
+      statsBox.innerHTML = '<div class="stat-grid">' +
+        tile('Total pengguna', num0(adminStats.totalUsers).toLocaleString('id-ID')) +
+        tile('Aktif 7 hari', num0(adminStats.active7d).toLocaleString('id-ID')) +
+        tile('Pengguna baru 7 hari', num0(adminStats.newUsers7d).toLocaleString('id-ID')) +
+        tile('Total saldo beredar', rupiah(Math.max(0, num0(adminStats.totalBalance)))) +
+        '</div>';
+      const audit = Array.isArray(adminStats.audit) ? adminStats.audit.slice(0, 15) : [];
+      auditBox.innerHTML = audit.length ? audit.map(a => {
+        const bits = [AUDIT_LABEL[a.type] || String(a.type || 'aktivitas')];
+        if (a.targetUid) bits.push('→ ' + String(a.targetUid).slice(0, 8));
+        if (Number.isFinite(Number(a.delta)) && a.delta !== null && a.delta !== undefined)
+          bits.push((Number(a.delta) > 0 ? '+' : '') + rupiah(num0(a.delta)));
+        if (a.before !== undefined && a.after !== undefined &&
+            a.before !== null && a.after !== null)
+          bits.push(rupiah(Math.max(0, num0(a.before))) + ' → ' + rupiah(Math.max(0, num0(a.after))));
+        const sub = [a.adminEmail, a.reason, fmtWhen(a.at)].filter(Boolean).join(' · ');
+        return '<div class="audit-row"><div>' + esc(bits.join(' ')) + '</div>' +
+          (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
+      }).join('') : '<div class="admin-note">Belum ada log aktivitas.</div>';
+    }
+    if (adminCodes === false) {
+      $('code-list').innerHTML = '<div class="admin-note">Daftar kode tidak tersedia saat ini.</div>';
+    } else if (adminCodes) {
+      $('code-list').innerHTML = adminCodes.length ? adminCodes.map(c =>
+        '<div class="code-row"><b>' + esc(c.code || '-') + '</b>' +
+        '<span>' + rupiah(Math.max(0, num0(c.amount))) + '</span>' +
+        '<span>terpakai ' + num0(c.used) + '/' + num0(c.maxUses) + '</span>' +
+        (c.expiresAt ? '<span>s.d. ' + esc(fmtWhen(c.expiresAt)) + '</span>' : '') +
+        '</div>').join('')
+        : '<div class="admin-note">Belum ada kode redeem.</div>';
+    }
+  }
+
+  // Statistik + kode + pengumuman aktif; kegagalan di sini tidak boleh
+  // menggagalkan daftar pengguna (mis. endpoint belum siap).
+  async function loadAdminExtras() {
+    const jobs = [
+      backendCall('GET', '/api/admin/stats').then(d => { adminStats = d; })
+        .catch(() => { if (!adminStats) adminStats = false; }),
+      backendCall('GET', '/api/admin/redeem-codes')
+        .then(d => { adminCodes = (d && Array.isArray(d.codes)) ? d.codes : []; })
+        .catch(() => { if (!adminCodes) adminCodes = false; }),
+      backendCall('GET', '/api/announcement', undefined, { auth: false })
+        .then(d => {
+          const ann = d && d.announcement;
+          const box = $('ann-text');
+          if (document.activeElement !== box) box.value = ann && ann.text ? ann.text : '';
+          txt('ann-status', ann && ann.text
+            ? 'Pengumuman aktif sejak ' + fmtWhen(ann.at) + '.'
+            : 'Tidak ada pengumuman aktif.');
+        }).catch(() => { })
+    ];
+    await Promise.all(jobs);
+    renderAdminExtras();
+  }
+
+  function renderAdminList() {
+    const list = $('admin-list');
     const users = AdminLogic.filterUsers(adminUsers, $('admin-search').value);
     if (!users.length) {
       list.innerHTML = '<div class="admin-msg">' +
         (adminUsers.length ? 'Tidak ada user yang cocok dengan pencarian.' : 'Belum ada user di cloud.') + '</div>';
       return;
     }
+    const direct = adminMode === 'direct';
     list.innerHTML = users.map(u => {
       const name = u.name || u.email || ('User ' + u.uid.slice(0, 8));
       const sub = [u.email, 'Lv ' + u.level, 'UID ' + u.uid.slice(0, 8),
         u.uid === adminState.uid ? 'kamu (admin)' : ''].filter(Boolean).join(' · ');
       return '<div class="admin-user" data-uid="' + esc(u.uid) + '">' +
-        '<div class="au-top"><span class="au-name">' + esc(name) + '</span>' +
+        '<div class="au-top"><span class="au-name">' + esc(name) +
+        (u.banned ? ' <span class="au-banned">DIBLOKIR</span>' : '') + '</span>' +
         '<span class="au-money">' + rupiah(u.money) + '</span></div>' +
         '<div class="au-sub">' + esc(sub) + '</div>' +
         '<div class="au-row">' +
         '<input class="au-amt" type="number" inputmode="numeric" min="1" step="1" value="1000" aria-label="Jumlah saldo">' +
         '<button class="au-btn au-add" type="button" data-dir="1">+ Tambah</button>' +
         '<button class="au-btn au-sub-btn" type="button" data-dir="-1">− Kurang</button>' +
+        '</div>' +
+        '<div class="au-row au-row2">' +
+        '<button class="au-btn2 au-ban" type="button" data-act="ban"' +
+        (direct ? ' disabled title="Butuh backend"' : '') + '>' +
+        (u.banned ? 'Buka Blokir' : 'Blokir') + '</button>' +
+        '<button class="au-btn2 au-reset" type="button" data-act="reset"' +
+        (direct ? ' disabled title="Butuh backend"' : '') + '>Reset Save</button>' +
         '</div></div>';
-    }).join('');
+    }).join('') + (direct
+      ? '<div class="admin-note">Blokir &amp; reset save butuh backend — aktif setelah backend dinyalakan admin.</div>'
+      : '');
   }
+
+  async function renderAdmin(refresh) {
+    if (!adminState.isAdmin) return;
+    txt('admin-email', adminState.email || '-');
+    if (!refresh) { renderAdminList(); return; }
+    if (adminLoading) return;
+    adminLoading = true;
+    $('admin-refresh').disabled = true;
+    $('admin-list').innerHTML = '<div class="admin-msg">Memuat daftar user...</div>';
+    try {
+      try {
+        const data = await backendCall('GET', '/api/admin/users');
+        adminUsers = ((data && data.users) || []).map(normAdminUser).filter(u => u.uid);
+        adminMode = 'backend';
+        renderAdminExtras();
+        renderAdminList();
+        loadAdminExtras();
+      } catch (err) {
+        if (!isBackendOff(err)) throw err;
+        // Backend belum aktif: jalur lama langsung ke Firestore.
+        adminMode = 'direct';
+        adminStats = null; adminCodes = null;
+        adminUsers = (await window.adminApi.listUsers()).map(normAdminUser);
+        renderAdminExtras();
+        renderAdminList();
+      }
+    } catch (err) {
+      adminUsers = [];
+      $('admin-list').innerHTML = '<div class="admin-msg">' +
+        esc(errMsg(err, 'Gagal memuat daftar user.')) + '</div>';
+    }
+    adminLoading = false;
+    $('admin-refresh').disabled = false;
+  }
+
+  const adminReason = () => $('admin-reason').value.trim().slice(0, 120);
 
   async function adminAdjust(card, dir) {
     const uid = card.dataset.uid;
@@ -1477,24 +1666,259 @@
     const ok = window.confirm((delta > 0 ? 'Tambah' : 'Kurangi') + ' saldo ' + name +
       ' sebesar ' + rupiah(amt) + '?\nSaldo: ' + rupiah(user.money) + ' → ' + rupiah(next));
     if (!ok) return;
-    const btns = card.querySelectorAll('.au-btn');
+    const btns = card.querySelectorAll('button');
     btns.forEach(b => { b.disabled = true; });
     try {
-      const res = await window.adminApi.adjustBalance(uid, delta);
-      toast('Saldo ' + name + ' sekarang ' + rupiah(res.money) + '.');
-      if (uid === adminState.uid) {
-        // Saldo sendiri langsung diterapkan tanpa reload; saveGame mengganti
-        // push tertunda supaya tidak menimpa hasil penyesuaian.
-        G.money = res.money;
-        refreshPhoneInfo();
-        saveGame();
+      let res = null;
+      if (adminMode !== 'direct') {
+        try {
+          res = await backendCall('POST', '/api/admin/balance',
+            { uid, delta, reason: adminReason() });
+          adminMode = 'backend';
+        } catch (err) {
+          if (!isBackendOff(err)) throw err;
+          adminMode = 'direct'; // backend mati di tengah jalan: fallback
+        }
       }
+      if (!res) res = await window.adminApi.adjustBalance(uid, delta);
+      toast('Saldo ' + name + ' sekarang ' + rupiah(Math.max(0, num0(res.money))) + '.');
+      if (uid === adminState.uid) applyServerMoney(res.money);
       await renderAdmin(true);
     } catch (err) {
-      toast(err && err.message ? err.message : 'Gagal mengubah saldo.');
+      toast(errMsg(err, 'Gagal mengubah saldo.'));
+      btns.forEach(b => {
+        b.disabled = adminMode === 'direct' && b.classList.contains('au-btn2');
+      });
+      renderAdminMode();
+    }
+  }
+
+  async function adminBan(card) {
+    const uid = card.dataset.uid;
+    const user = adminUsers.find(u => u.uid === uid);
+    if (!user) return;
+    if (adminMode === 'direct') return toast(BACKEND_OFF_MSG);
+    const name = user.name || user.email || ('User ' + uid.slice(0, 8));
+    const banned = !user.banned;
+    if (!window.confirm((banned ? 'Blokir ' : 'Buka blokir ') + name + '?' +
+      (banned ? '\nPemain ini tidak bisa bermain & cloud save-nya dimatikan.' : ''))) return;
+    const btns = card.querySelectorAll('button');
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      await backendCall('POST', '/api/admin/ban',
+        { uid, banned, reason: adminReason() });
+      toast(banned ? name + ' diblokir.' : 'Blokir ' + name + ' dibuka.');
+      await renderAdmin(true);
+    } catch (err) {
+      if (isBackendOff(err)) { adminMode = 'direct'; renderAdminExtras(); renderAdminList(); }
+      toast(isBackendOff(err) ? BACKEND_OFF_MSG : errMsg(err, 'Gagal mengubah status blokir.'));
       btns.forEach(b => { b.disabled = false; });
     }
   }
+
+  async function adminResetSave(card) {
+    const uid = card.dataset.uid;
+    const user = adminUsers.find(u => u.uid === uid);
+    if (!user) return;
+    if (adminMode === 'direct') return toast(BACKEND_OFF_MSG);
+    const name = user.name || user.email || ('User ' + uid.slice(0, 8));
+    if (!window.confirm('Reset save ' + name + '?\nProgres & saldo pemain ini kembali ke awal. Tindakan ini tidak bisa dibatalkan.')) return;
+    const btns = card.querySelectorAll('button');
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      await backendCall('POST', '/api/admin/reset-save', { uid });
+      toast('Save ' + name + ' sudah direset.');
+      if (uid === adminState.uid) {
+        // Save sendiri direset server: muat ulang supaya progres lokal lama
+        // tidak menimpa hasil reset (saveGame dimatikan selama reload).
+        suppressSave = true;
+        setTimeout(() => location.reload(), 700);
+        return;
+      }
+      await renderAdmin(true);
+    } catch (err) {
+      if (isBackendOff(err)) { adminMode = 'direct'; renderAdminExtras(); renderAdminList(); }
+      toast(isBackendOff(err) ? BACKEND_OFF_MSG : errMsg(err, 'Gagal mereset save.'));
+      btns.forEach(b => { b.disabled = false; });
+    }
+  }
+
+  async function adminPostAnnouncement() {
+    const text = $('ann-text').value.trim();
+    if (!text) return toast('Tulis isi pengumumannya dulu.');
+    if (adminMode === 'direct') return toast(BACKEND_OFF_MSG);
+    $('ann-post').disabled = true;
+    try {
+      const res = await backendCall('POST', '/api/admin/announcement', { text });
+      const ann = res && res.announcement;
+      txt('ann-status', 'Pengumuman terkirim' + (ann && ann.at ? ' · ' + fmtWhen(ann.at) : '') + '.');
+      toast('Pengumuman terkirim ke semua pemain.');
+      await renderAdmin(true);
+    } catch (err) {
+      toast(isBackendOff(err) ? BACKEND_OFF_MSG : errMsg(err, 'Gagal mengirim pengumuman.'));
+    }
+    $('ann-post').disabled = adminMode === 'direct';
+  }
+
+  async function adminClearAnnouncement() {
+    if (adminMode === 'direct') return toast(BACKEND_OFF_MSG);
+    if (!window.confirm('Hapus pengumuman aktif?')) return;
+    $('ann-clear').disabled = true;
+    try {
+      await backendCall('DELETE', '/api/admin/announcement');
+      $('ann-text').value = '';
+      txt('ann-status', 'Tidak ada pengumuman aktif.');
+      toast('Pengumuman dihapus.');
+      await renderAdmin(true);
+    } catch (err) {
+      toast(isBackendOff(err) ? BACKEND_OFF_MSG : errMsg(err, 'Gagal menghapus pengumuman.'));
+    }
+    $('ann-clear').disabled = adminMode === 'direct';
+  }
+
+  async function adminCreateCode() {
+    if (adminMode === 'direct') return toast(BACKEND_OFF_MSG);
+    const code = $('code-new').value.trim();
+    const amount = Math.floor(Number($('code-amount').value));
+    const maxUses = Math.floor(Number($('code-max').value));
+    if (!Number.isFinite(amount) || amount <= 0) return toast('Isi jumlah hadiah kode (lebih dari 0).');
+    if (!Number.isFinite(maxUses) || maxUses <= 0) return toast('Isi maksimal pemakaian kode (lebih dari 0).');
+    $('code-create').disabled = true;
+    try {
+      const body = { amount, maxUses };
+      if (code) body.code = code;
+      const res = await backendCall('POST', '/api/admin/redeem-codes', body);
+      const created = res && res.code;
+      toast('Kode ' + (created && created.code ? created.code : code) + ' dibuat: ' +
+        rupiah(Math.max(0, num0(created && created.amount))) + '.');
+      $('code-new').value = ''; $('code-amount').value = ''; $('code-max').value = '';
+      await renderAdmin(true);
+    } catch (err) {
+      toast(isBackendOff(err) ? BACKEND_OFF_MSG : errMsg(err, 'Gagal membuat kode.'));
+    }
+    $('code-create').disabled = adminMode === 'direct';
+  }
+
+  // --- Fitur pemain: peringkat, redeem, hadiah harian, pengumuman --------
+  let rankLoading = false;
+  async function renderLeaderboard() {
+    const list = $('rank-list');
+    if (rankLoading) return;
+    rankLoading = true;
+    list.innerHTML = '<div class="admin-msg">Memuat peringkat...</div>';
+    try {
+      const data = await backendCall('GET', '/api/leaderboard');
+      const entries = ((data && data.entries) || []).slice(0, 20);
+      list.innerHTML = entries.length ? entries.map(e => {
+        const rank = num0(e.rank);
+        const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : String(rank);
+        const self = !!adminState.name && e.name === adminState.name;
+        return '<div class="rank-row' + (self ? ' self' : '') + '">' +
+          '<span class="rank-no">' + esc(medal) + '</span>' +
+          '<span class="rank-name">' + esc(e.name || 'Pemain') +
+          (self ? ' <small>(kamu)</small>' : '') + '</span>' +
+          '<span class="rank-lv">Lv ' + Math.max(1, num0(e.level) || 1) + '</span>' +
+          '<span class="rank-money">' + rupiah(Math.max(0, num0(e.money))) + '</span></div>';
+      }).join('') : '<div class="admin-msg">Belum ada data peringkat.</div>';
+    } catch (err) {
+      list.innerHTML = '<div class="admin-msg">' + esc(isBackendOff(err)
+        ? 'Peringkat belum aktif. ' + BACKEND_OFF_MSG
+        : errMsg(err, 'Gagal memuat peringkat.')) + '</div>';
+    }
+    rankLoading = false;
+  }
+
+  function refreshReward() { txt('reward-money', rupiah(G.money)); }
+
+  let rewardBusy = false;
+  async function claimDaily() {
+    if (rewardBusy) return;
+    rewardBusy = true;
+    $('daily-claim').disabled = true;
+    try {
+      await flushCloudSave();
+      const res = await backendCall('POST', '/api/daily-reward', {});
+      if (res) applyServerMoney(res.money);
+      const streak = num0(res && res.streak);
+      if (res && res.claimed) {
+        beep('buy');
+        toast('Hadiah harian +' + rupiah(Math.max(0, num0(res.amount))) +
+          '! Streak ' + streak + ' hari.');
+        txt('daily-status', 'Sudah klaim hari ini · streak ' + streak +
+          ' hari · saldo ' + rupiah(G.money) + '.');
+      } else {
+        toast('Hadiah hari ini sudah kamu klaim. Balik lagi besok, ya!');
+        txt('daily-status', 'Sudah klaim hari ini · streak ' + streak + ' hari.');
+      }
+    } catch (err) {
+      const msg = isBackendOff(err) ? BACKEND_OFF_MSG
+        : errMsg(err, 'Gagal klaim hadiah harian.');
+      toast(msg);
+      txt('daily-status', msg);
+    }
+    rewardBusy = false;
+    $('daily-claim').disabled = false;
+    refreshReward();
+  }
+
+  async function redeemCode() {
+    if (rewardBusy) return;
+    const code = $('redeem-code').value.trim();
+    if (!code) return toast('Masukkan kodenya dulu.');
+    rewardBusy = true;
+    $('redeem-btn').disabled = true;
+    try {
+      await flushCloudSave();
+      const res = await backendCall('POST', '/api/redeem', { code });
+      if (res) applyServerMoney(res.money);
+      beep('buy');
+      toast('Kode berhasil! +' + rupiah(Math.max(0, num0(res && res.amount))) +
+        ' · saldo ' + rupiah(G.money) + '.');
+      txt('redeem-status', 'Berhasil menukar kode ' + code.toUpperCase() +
+        ' · saldo ' + rupiah(G.money) + '.');
+      $('redeem-code').value = '';
+    } catch (err) {
+      const msg = isBackendOff(err) ? BACKEND_OFF_MSG
+        : errMsg(err, 'Kode tidak bisa ditukar.');
+      toast(msg);
+      txt('redeem-status', msg);
+    }
+    rewardBusy = false;
+    $('redeem-btn').disabled = false;
+    refreshReward();
+  }
+
+  // Pengumuman admin: dicek sekali per sesi (saat login / masuk game),
+  // ditampilkan sebagai banner. Backend mati -> diam saja, tanpa spam.
+  let annChecked = false;
+  async function checkAnnouncement() {
+    if (annChecked) return;
+    annChecked = true;
+    try {
+      const data = await backendCall('GET', '/api/announcement', undefined, { auth: false });
+      const ann = data && data.announcement;
+      if (!ann || !ann.text) return;
+      const seenKey = String(ann.at || '') + '|' + ann.text;
+      try {
+        if (sessionStorage.getItem('ourCityDays.annSeen') === seenKey) return;
+        sessionStorage.setItem('ourCityDays.annSeen', seenKey);
+      } catch (e) { }
+      txt('ann-banner-text', ann.text);
+      $('ann-banner').hidden = false;
+      setTimeout(() => { $('ann-banner').hidden = true; }, 20000);
+    } catch (err) { /* 503 / offline: pengumuman memang belum aktif */ }
+  }
+
+  // Akun diblokir admin: overlay penuh + game berhenti bergerak.
+  // (Cloud save dimatikan di firebase.js.)
+  let playerBanned = false;
+  function applyBanState(state) {
+    playerBanned = !!(state && state.banned);
+    $('banned-overlay').hidden = !playerBanned;
+    if (playerBanned && phoneOpen) closePhone(true);
+  }
+  window.addEventListener('ban-state', e => applyBanState(e.detail));
+  if (window.banState) applyBanState(window.banState);
 
   // Perubahan save dari cloud (mis. saldo diubah admin saat bermain).
   // Kalau hanya saldo yang berubah, terapkan langsung tanpa reload.
@@ -2137,12 +2561,26 @@
   $('app-portal').addEventListener('click', () => showPhonePage('portal'));
   $('app-date').addEventListener('click', () => showPhonePage('date'));
   $('app-admin').addEventListener('click', () => showPhonePage('admin'));
+  $('app-rank').addEventListener('click', () => showPhonePage('rank'));
+  $('app-reward').addEventListener('click', () => showPhonePage('reward'));
+  $('rank-refresh').addEventListener('click', renderLeaderboard);
+  $('daily-claim').addEventListener('click', claimDaily);
+  $('redeem-btn').addEventListener('click', redeemCode);
+  $('redeem-code').addEventListener('keydown', e => { if (e.key === 'Enter') redeemCode(); });
+  $('ann-banner-close').addEventListener('click', () => { $('ann-banner').hidden = true; });
   $('admin-refresh').addEventListener('click', () => renderAdmin(true));
   $('admin-search').addEventListener('input', () => renderAdmin(false));
+  $('ann-post').addEventListener('click', adminPostAnnouncement);
+  $('ann-clear').addEventListener('click', adminClearAnnouncement);
+  $('code-create').addEventListener('click', adminCreateCode);
   $('admin-list').addEventListener('click', e => {
-    const b = e.target.closest('.au-btn');
+    const b = e.target.closest('button');
     if (!b || b.disabled) return;
-    adminAdjust(b.closest('.admin-user'), Number(b.dataset.dir));
+    const card = b.closest('.admin-user');
+    if (!card) return;
+    if (b.classList.contains('au-btn')) adminAdjust(card, Number(b.dataset.dir));
+    else if (b.dataset.act === 'ban') adminBan(card);
+    else if (b.dataset.act === 'reset') adminResetSave(card);
   });
   $('date-skip').addEventListener('click', dateSkip);
   $('date-profile-open').addEventListener('click', () => { $('date-profile').hidden = false; });
@@ -2769,7 +3207,7 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     try {
-      if (scene === 'game') { if (!phoneOpen) update(dt); updateHUD(); updateWeatherFx(dt); }
+      if (scene === 'game') { if (!phoneOpen && !playerBanned) update(dt); updateHUD(); updateWeatherFx(dt); }
       else if (scene === 'title') { cam = (cam + dt * 40) % Math.max(1, W - VW); }
       render();
     } catch (err) { console.error('Frame error (game lanjut):', err); }

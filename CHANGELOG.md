@@ -222,3 +222,17 @@
 
 ## Tes
 - Tes grid simulasi baru: jalan kiri-kanan dan kanan-kiri di semua kedalaman kaki (348-502 tiap 10px) dan jalan kedalaman di semua x (tiap 40px), memastikan selalu sampai tujuan atau berhenti hanya di tepi benda asli dengan jalan memutar, tidak pernah masuk benda, dan garis kuning selalu dihormati. Ditambah tes meluncur diagonal, tapak rapat ke alas visual, dan pemisahan badan lembut/tidak mendorong masuk bangku. Seluruh 79 tes lulus.
+
+# Our City Days — v91
+
+## Diperbaiki
+- Pill nama lokasi (mis. "Stasiun Kota") tidak lagi menutupi jam di kanan atas pada layar sempit/HP landscape: di lebar ≤1400px pill turun ke baris kedua di tengah, di antara kartu status dan kartu quest. Pengumuman (toast) tetap di bawahnya, dan nama lokasi panjang dipotong rapi dengan elipsis supaya tidak menabrak kartu quest.
+
+## Ditambahkan (backend)
+- Backend lengkap di Vercel (serverless functions `api/`): command admin (daftar user, tambah/kurang saldo dengan alasan, blokir/buka blokir, reset save, pengumuman global, buat/daftar kode redeem, statistik + log aktivitas), dan fitur pemain (leaderboard top 20, tukar kode redeem, hadiah harian sekali per hari Asia/Jakarta dengan bonus streak, banner pengumuman). Semua perubahan saldo transaksional dan dicatat di log audit Firestore.
+- Keamanan: setiap command memverifikasi token login Google di server; command admin hanya untuk email admin terverifikasi. Kunci service account Firebase dibaca dari Environment Variable Vercel (`FIREBASE_SERVICE_ACCOUNT`), tidak ada di kode/repo. Panduan pemasangan ada di `BACKEND.md`; aturan Firestore baru di `firestore.rules` (log audit & kode redeem tidak bisa diakses klien, user tidak bisa membuka blokir dirinya sendiri).
+- Panel admin di HP kini mencoba backend dulu dan otomatis kembali ke mode langsung (Firestore) bila backend belum aktif, dengan keterangan mode yang sedang dipakai. Aplikasi HP baru: Peringkat dan Hadiah. Akun yang diblokir admin melihat layar blokir dan cloud save-nya dimatikan.
+- Selama Environment Variable belum dipasang, endpoint backend menjawab 503 dan game tetap bisa dimainkan penuh seperti sebelumnya (panel admin mode langsung tetap bekerja).
+
+## Tes
+- 18 tes backend baru (validasi input, urutan leaderboard, statistik, tanggal/streak hadiah harian, kelayakan redeem, gabung user + status blokir, save segar untuk reset, kredit saldo). Seluruh 97 tes lulus.

@@ -48,6 +48,10 @@ let timer = 0;
 let lastCloudData = null;
 let lastCloudAt = 0;
 let unsubSave = null;
+// Status blokir akun ini (users/{uid}.banned, diset admin lewat backend).
+// Saat banned: cloud save dimatikan dan game menampilkan overlay blokir.
+let banned = false;
+let unsubProfile = null;
 
 const isAdminUser = user =>
   !!user && !user.isAnonymous && !!AdminLogic && AdminLogic.isAdminEmail(user.email, ADMIN_EMAILS);
@@ -57,11 +61,73 @@ function emitAdminState() {
     ready: true,
     isAdmin: isAdminUser(currentUser),
     email: currentUser && !currentUser.isAnonymous ? (currentUser.email || '') : '',
+    name: currentUser && !currentUser.isAnonymous ? (currentUser.displayName || '') : '',
     uid: currentUser ? currentUser.uid : null
   };
   window.dispatchEvent(new CustomEvent('admin-state', { detail: window.adminState }));
 }
-window.adminState = { ready: false, isAdmin: false, email: '', uid: null };
+window.adminState = { ready: false, isAdmin: false, email: '', name: '', uid: null };
+
+function setBanned(value) {
+  const next = !!value;
+  if (next === banned && window.banState && window.banState.uid === uid) return;
+  banned = next;
+  if (banned) { clearTimeout(timer); pending = null; }
+  window.banState = { banned, uid };
+  window.dispatchEvent(new CustomEvent('ban-state', { detail: window.banState }));
+}
+window.banState = { banned: false, uid: null };
+
+// --- Backend API (Vercel Functions di /api/*) -------------------------------
+// Semua endpoint (selain GET /api/announcement) butuh Firebase ID token.
+// backendApi mengembalikan { status, data } saat sukses; saat gagal melempar
+// Error bertipe dengan .status, .code (data.error) dan .data. Backend yang
+// belum dikonfigurasi menjawab 503 { error: 'backend_not_configured' } —
+// pemanggil wajib fallback dengan anggun (lihat game.js).
+window.getIdToken = async () => {
+  try { if (auth.authStateReady) await auth.authStateReady(); } catch (e) { }
+  const user = auth.currentUser || currentUser;
+  if (!user) return null;
+  try { return await user.getIdToken(); } catch (e) { return null; }
+};
+
+window.backendApi = async (method, path, body, opts) => {
+  const url = path.startsWith('/') ? path : '/' + path;
+  const headers = {};
+  if (!opts || opts.auth !== false) {
+    const token = await window.getIdToken();
+    if (token) headers.Authorization = 'Bearer ' + token;
+  }
+  const init = { method: String(method || 'GET').toUpperCase(), headers };
+  if (body !== undefined && init.method !== 'GET' && init.method !== 'HEAD') {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body || {});
+  }
+  let res;
+  try {
+    res = await fetch(url, init);
+  } catch (e) {
+    const err = new Error('Tidak bisa terhubung ke server. Periksa koneksi internetmu.');
+    err.status = 0;
+    err.code = 'network_error';
+    err.data = null;
+    throw err;
+  }
+  let data = null;
+  try {
+    const text = await res.text();
+    data = text ? JSON.parse(text) : null;
+  } catch (e) { data = null; }
+  if (!res.ok) {
+    const err = new Error((data && data.message) || ('Server menjawab ' + res.status + '.'));
+    err.status = res.status;
+    err.code = (data && data.error) ||
+      (res.status === 503 ? 'backend_not_configured' : 'http_' + res.status);
+    err.data = data;
+    throw err;
+  }
+  return { status: res.status, data };
+};
 
 function readLocal() {
   try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
@@ -80,7 +146,7 @@ function writeLocal(raw, at) {
 // nama/email/saldo/level tanpa membaca semua save. Best-effort: kegagalan
 // (mis. rules belum dipublish) tidak boleh menggagalkan cloud save.
 async function mirrorProfile(raw, at) {
-  if (!uid || !AdminLogic) return;
+  if (!uid || !AdminLogic || banned) return;
   const parsed = AdminLogic.parseSave(raw);
   if (!parsed) return;
   const google = currentUser && !currentUser.isAnonymous;
@@ -96,6 +162,7 @@ async function mirrorProfile(raw, at) {
 }
 
 async function push(raw) {
+  if (banned) return;
   const at = Date.now();
   await setDoc(doc(db, 'saves', uid), { data: raw, updatedAt: at });
   lastCloudData = raw;
@@ -107,13 +174,19 @@ async function push(raw) {
 }
 
 function flushPending() {
-  if (!uid || !pending) return;
+  if (!uid || !pending || banned) { pending = null; return Promise.resolve(false); }
   const raw = pending;
   pending = null;
-  push(raw).catch(err => console.warn('Cloud save gagal.', err));
+  return push(raw)
+    .then(() => true)
+    .catch(err => { console.warn('Cloud save gagal.', err); return false; });
 }
+// Dorong save tertunda sekarang juga (dipakai sebelum redeem/hadiah harian
+// supaya saldo di server sama dengan saldo lokal terakhir). Best-effort.
+window.cloudSaveFlush = () => { clearTimeout(timer); return flushPending(); };
 
 window.cloudSave = raw => {
+  if (banned) return; // akun diblokir: cloud save mati, lokal tetap jalan
   pending = raw;
   // Tandai save lokal ini sebagai yang terbaru sejak sekarang juga.
   try { localStorage.setItem(META_KEY, String(Date.now())); } catch (e) { }
@@ -248,10 +321,26 @@ function startSaveListener(forUid) {
       if (sessionStorage.getItem(RESTORED_KEY) !== guard) {
         writeLocal(remote.data, lastCloudAt);
         sessionStorage.setItem(RESTORED_KEY, guard);
+        // Cegah save lokal lama menimpa perubahan cloud ini saat reload
+        // (game.js memeriksa flag ini di saveGame; pending juga dibuang).
+        window.__cloudReloading = true;
+        clearTimeout(timer);
+        pending = null;
         location.reload();
       }
     }
   }, err => console.warn('Listener cloud save gagal.', err));
+}
+
+// Dengarkan flag banned di profil sendiri: blokir/unblokir oleh admin
+// langsung terasa tanpa reload. Error (mis. rules) diabaikan diam-diam
+// supaya tidak spam konsol; cek awal saat login tetap dilakukan di bawah.
+function startProfileListener(forUid) {
+  if (unsubProfile) { unsubProfile(); unsubProfile = null; }
+  unsubProfile = onSnapshot(doc(db, 'users', forUid), snap => {
+    if (forUid !== uid) return;
+    setBanned(!!(snap.exists() && snap.data().banned === true));
+  }, () => { });
 }
 
 onAuthStateChanged(auth, async user => {
@@ -259,6 +348,8 @@ onAuthStateChanged(auth, async user => {
     currentUser = null;
     uid = null;
     if (unsubSave) { unsubSave(); unsubSave = null; }
+    if (unsubProfile) { unsubProfile(); unsubProfile = null; }
+    setBanned(false);
     paintLogin(null);
     emitAdminState();
     signInAnonymously(auth).catch(err => console.warn('Login anonim gagal.', err));
@@ -268,6 +359,14 @@ onAuthStateChanged(auth, async user => {
   uid = user.uid;
   paintLogin(user);
   emitAdminState();
+  startProfileListener(uid);
+  // Cek blokir sebelum sinkronisasi: akun banned tidak boleh push save lokal
+  // (dan tidak perlu reload-restore), game cukup menampilkan overlay blokir.
+  try {
+    const profile = await getDoc(doc(db, 'users', uid));
+    setBanned(!!(profile.exists() && profile.data().banned === true));
+  } catch (err) { /* profil belum bisa dibaca: anggap tidak diblokir */ }
+  if (banned) { startSaveListener(uid); return; }
   try {
     const snap = await getDoc(doc(db, 'saves', uid));
     const local = readLocal();
@@ -279,6 +378,9 @@ onAuthStateChanged(auth, async user => {
       if (!alreadyRestored && remote.data && remote.updatedAt > localStamp() && remote.data !== local) {
         writeLocal(remote.data, remote.updatedAt);
         sessionStorage.setItem(RESTORED_KEY, '1');
+        window.__cloudReloading = true;
+        clearTimeout(timer);
+        pending = null;
         location.reload();
         return;
       }
