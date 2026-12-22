@@ -242,6 +242,10 @@
     weakidle: { frames: ['b_weak'],     fps: 1, s: 1 / 3,         bob: 0.6 }
   };
   const ANIM_GIRL = typeof GirlAssets === 'undefined' ? {} : {
+    // v86: pose diam tampak samping (frame passing jalan), bukan sprite sempit
+    // lama yang gampang ketutup prompt sampai cuma kaki yang kelihatan.
+    idle: { frames: ['g_w3'], fps: 1, s: 1 / 3, breathe: true },
+    weakidle: { frames: ['g_wk3'], fps: 1, s: 1 / 3, bob: 0.6 },
     walk: { frames: rng('g_w', 8), fps: 9, s: 1 / 3, bob: 0.5 },
     // Lari grounded: satu kaki selalu menapak, tanpa fase melayang/lompat.
     run:  { frames: rng('g_run', 8), fps: 13, s: 1 / 3, bob: 0.4, lean: 0.03 },
@@ -2416,11 +2420,17 @@
       return (P.x + P.w / 2) < screenX ? -1 : 1;
     return w.face;
   }
-  function drawWanderer(img, w, groundY) {
+  // v86: NPC berjalan memakai frame jalan tampak samping (cewek g_w / cowok b_w,
+  // dibedakan tint) — sprite tampak depan hanya saat diam. Dulu sprite depan
+  // meluncur menyamping, kelihatan jelek.
+  const npcWalkKey = (kind, anim) => (kind === 'g' ? 'g_w' : 'b_w') + (Math.floor(anim * 1.35) % 8 + 1);
+  function drawWanderer(img, w, groundY, kind, tint) {
     const x = sceneX(w.x);
-    drawImg(img, 1 / 3, x, groundY, npcFace(w, x),
-      w.moving ? -Math.abs(Math.sin(w.anim)) * 3 : 0,
-      w.moving ? Math.sin(w.anim * 0.5) * 0.03 : 0, !w.moving, '');
+    if (w.moving && kind) {
+      drawImg(npcWalkKey(kind, w.anim), 1 / 3, x, groundY, w.face, 0, 0, false, tint || '');
+    } else {
+      drawImg(img, 1 / 3, x, groundY, npcFace(w, x), 0, 0, true, '');
+    }
   }
   function drawStationPassengers(behindPlayer) {
     for (const p of ST_PASSENGERS) {
@@ -2429,9 +2439,14 @@
       const x = sceneX(p.x);
       g.save();
       g.globalAlpha = p.alpha;
-      drawImg(ST_PASSENGER_IMG[p.id], (1 / 3) * Train.platformScale(p.y), x, p.y, npcFace(p, x),
-        p.moving ? -Math.abs(Math.sin(p.anim)) * 3 * Train.platformScale(p.y) : 0,
-        p.moving ? Math.sin(p.anim * 0.5) * 0.03 : 0, !p.moving, '');
+      const kind = p.id === 'naik' ? 'b' : 'g';
+      const tint = p.id === 'naik' ? 'hue-rotate(25deg) saturate(1.25) brightness(.95)'
+        : p.id === 'turun' ? 'sepia(.45) hue-rotate(-12deg)' : 'hue-rotate(35deg) saturate(1.15)';
+      if (p.moving) {
+        drawImg(npcWalkKey(kind, p.anim), (1 / 3) * Train.platformScale(p.y), x, p.y, p.face, 0, 0, false, tint);
+      } else {
+        drawImg(ST_PASSENGER_IMG[p.id], (1 / 3) * Train.platformScale(p.y), x, p.y, npcFace(p, x), 0, 0, true, '');
+      }
       g.restore();
     }
   }
@@ -2445,16 +2460,16 @@
     if (inPic()) {
       drawSceneImg(PIC_IMG[picLoc], festLeft(), festWidth());
       if (picLoc === 'fest') {
-        drawWanderer('fnpc_f', WANDERERS.fest_f, FEST_GROUND);
-        drawWanderer('fnpc_m', WANDERERS.fest_m, FEST_GROUND);
+        drawWanderer('fnpc_f', WANDERERS.fest_f, FEST_GROUND, 'g', 'hue-rotate(35deg) saturate(1.15)');
+        drawWanderer('fnpc_m', WANDERERS.fest_m, FEST_GROUND, 'b', 'hue-rotate(-25deg)');
       } else if (picLoc === 'beach') {
-        drawWanderer('bnpc_m', WANDERERS.beach_m, FEST_GROUND);
-        drawWanderer('bnpc_f', WANDERERS.beach_f, FEST_GROUND);
+        drawWanderer('bnpc_m', WANDERERS.beach_m, FEST_GROUND, 'b', 'sepia(.35) saturate(1.3)');
+        drawWanderer('bnpc_f', WANDERERS.beach_f, FEST_GROUND, 'g', 'hue-rotate(-40deg) saturate(1.2)');
       } else if (picLoc === 'mall') {
-        drawWanderer('guard', WANDERERS.guard, FEST_GROUND);
+        drawWanderer('guard', WANDERERS.guard, FEST_GROUND, 'b', 'hue-rotate(25deg) saturate(1.25) brightness(.95)');
       } else if (picLoc === 'hotel1' || picLoc === 'hotel2') {
         const hn = HOTEL_NPCS[picLoc];
-        drawWanderer(hn.img, hn.w, picGround());
+        drawWanderer(hn.img, hn.w, picGround(), picLoc === 'hotel1' ? 'b' : 'g', 'sepia(.25)');
       } else if (picLoc === 'stasiun') {
         drawStationTrain();
         drawStationPassengers(true); // yang lebih jauh dari kamera, di belakang pemain
@@ -2468,8 +2483,8 @@
     } else {
 
       drawSceneImg('street', 0, W);
-      const nBob = NPC.moving ? -Math.abs(Math.sin(NPC.anim)) * 3 : 0;
-      drawImg('npc', 1 / 3, NPC.x + 22, GROUND, NPC.face, nBob, 0, !NPC.moving, '');
+      if (NPC.moving) drawImg(npcWalkKey('g', NPC.anim), 1 / 3, NPC.x + 22, GROUND, NPC.face, 0, 0, false, 'hue-rotate(-30deg) saturate(1.1)');
+      else drawImg('npc', 1 / 3, NPC.x + 22, GROUND, NPC.face, 0, 0, true, '');
       for (const walker of RAIN_WALKERS) {
         if (!NpcLife.walkerVisible(walker)) continue;
         const wBob = walker.moving ? -Math.abs(Math.sin(walker.anim)) * 3 : 0;
@@ -2479,8 +2494,8 @@
         drawImg(wKey, walker.moving ? RAIN_WALK_S : 1 / 3, walker.x + 22, GROUND, walker.face, wBob, wLean, !walker.moving, '');
         g.globalAlpha = 1;
       }
-      drawImg('mom', 1 / 3, momW.x, GROUND, npcFace(momW, momW.x), momW.moving ? -Math.abs(Math.sin(momW.anim)) * 3 : 0,
-        momW.moving ? Math.sin(momW.anim * 0.5) * 0.03 : 0, !momW.moving, '');
+      if (momW.moving) drawImg(npcWalkKey('g', momW.anim), 1 / 3, momW.x, GROUND, momW.face, 0, 0, false, 'sepia(.45) hue-rotate(-12deg)');
+      else drawImg('mom', 1 / 3, momW.x, GROUND, npcFace(momW, momW.x), 0, 0, true, '');
       drawFestSign();
     }
 

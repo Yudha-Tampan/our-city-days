@@ -171,3 +171,14 @@
 
 ## Tes
 - Tes `npc-life.test.js` bertambah 15: NPC pengelana (batas, idle/jalan, menoleh, pause dekat pemain, kedalaman + garis kuning, terhalang tiang), ibu, dan siklus penumpang stasiun (naik/turun/menunggu, ketinggalan kereta, reset). Total 64 tes lulus.
+
+# Our City Days — v86
+
+## Diperbaiki
+- Animasi jalan dan lari karakter perempuan dibuat ulang: tangan kini berayun berlawanan dengan kaki, badan lengkap di semua frame, dan lari tetap grounded (satu kaki selalu menapak, tanpa fase melayang). Frame dicek di checkerboard, di latar jalan pada skala game, dan sebagai GIF loop sebelum dirilis — versi v85 terlihat kaku dan jelek saat dimainkan.
+- Pose diam dan diam-lemas karakter perempuan kini tampak samping seperti pose jalan, bukan sprite sempit lama yang mudah tertutup tombol prompt sampai hanya kaki yang kelihatan.
+- Tombol prompt (Bicara, Masuk Gedung, Masuk Toko, dll.) dipindah ke kanan di atas tombol aksi, tidak lagi menutupi badan karakter di tengah layar. Kotak dialog juga dibuat lebih ramping.
+- NPC yang berjalan (panitia festival, pengunjung pantai, satpam mall, tamu hotel, ibu, Sakura, dan penumpang stasiun) kini memakai frame jalan tampak samping dengan warna pembeda; sprite tampak depan hanya dipakai saat mereka diam. Sebelumnya sprite tampak depan meluncur menyamping seperti hantu.
+
+## Tes
+- Seluruh 64 tes yang ada tetap lulus; tidak ada logika baru yang perlu tes tambahan.

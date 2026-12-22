@@ -63,7 +63,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:var(--in
 @keyframes toastOut{to{opacity:0;transform:translateY(-6px)}}
 
 .dialog{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
-  width:min(780px,94vw);min-height:clamp(96px,22vh,130px);padding:clamp(12px,2.4vh,20px) clamp(16px,3vw,26px);
+  width:min(620px,92vw);min-height:clamp(72px,16vh,104px);padding:clamp(10px,2vh,16px) clamp(14px,2.6vw,22px);
   font-size:clamp(14px,2.8vh,18px);line-height:1.55;cursor:pointer;animation:boxIn .25s ease}
 .dialog p{margin:0;white-space:pre-wrap}
 .name{position:absolute;left:18px;top:-16px;padding:4px 16px;border-radius:999px;background:var(--pink);color:#fff;font-weight:800;font-size:.85em;box-shadow:var(--shadow)}
@@ -102,11 +102,13 @@ body.touch .dialog{bottom:max(132px,calc(env(safe-area-inset-bottom) + 132px))}
 .fade{position:fixed;inset:0;background:#1f3a7a;opacity:0;pointer-events:none;transition:opacity .35s ease;z-index:8}
 .fade.on{opacity:1}
 
-.prompt{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+/* v86: prompt di kanan atas tombol aksi, tidak menutupi badan karakter di tengah layar */
+.prompt{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));
   padding:10px 22px;border-radius:999px;border:2px solid #fff;background:linear-gradient(135deg,#4f8ff5,#2c5fd0);color:#fff;
   font-weight:800;font-size:clamp(13px,2.4vh,16px);font-family:inherit;cursor:pointer;box-shadow:0 8px 22px rgba(30,60,140,.4);
-  animation:boxIn .25s ease;pointer-events:auto}
-body.touch .prompt{bottom:132px}
+  animation:promptIn .25s ease;pointer-events:auto;z-index:4}
+@keyframes promptIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+body.touch .prompt{bottom:150px}
 
 .shop{position:absolute;right:10px;top:64px;bottom:10px;width:min(280px,34vw);display:flex;flex-direction:column;overflow:hidden;
   border-radius:18px;background:rgba(246,250,255,.97);border:2px solid #7aa9f0;
