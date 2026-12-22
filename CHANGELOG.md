@@ -182,3 +182,11 @@
 
 ## Tes
 - Seluruh 64 tes yang ada tetap lulus; tidak ada logika baru yang perlu tes tambahan.
+
+# Our City Days — v87
+
+## Diperbaiki
+- NPC tidak lagi berubah wujud saat berjalan. Di v86 semua NPC memakai frame jalan karakter pemain yang cuma diganti tint warna, jadi ibu berubah jadi anak sekolah, satpam jadi cowok seragam, dan jalanan penuh kembaran pemain. Sekarang tiap NPC punya siklus jalan 4 frame dari sprite aslinya sendiri (ditulis di npc-assets.js): Sakura tetap seragam sailor pita merah kaus kaki putih, ibu tetap celemek, panitia festival tetap kimono/hakama, pengunjung pantai tetap baju renang, satpam tetap berseragam, tamu hotel dan penumpang stasiun mengikuti sprite mereka. Frame dicek berdampingan dengan sprite diamnya pada skala game dan di komposit stasiun sebelum dirilis.
+
+## Tes
+- Seluruh 64 tes yang ada tetap lulus; tidak ada logika baru yang perlu tes tambahan.

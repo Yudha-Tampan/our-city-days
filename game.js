@@ -215,6 +215,13 @@
     FILES.g_jump4 = GirlAssets.jump_4_fall;
     FILES.g_jump5 = GirlAssets.jump_5_land;
   }
+  // v87: frame jalan tiap NPC dari sprite aslinya sendiri (npc-assets.js),
+  // supaya NPC tidak berubah wujud jadi pemain saat berjalan (bug v86).
+  const NPC_WALK_IDS = ['sakura', 'mom', 'fest_f', 'fest_m', 'beach_m', 'beach_f', 'guard'];
+  if (typeof NpcAssets !== 'undefined') {
+    for (const id of NPC_WALK_IDS)
+      for (let n = 1; n <= 4; n++) FILES[id + '_w' + n] = NpcAssets[id + '_w' + n];
+  }
   const GIRL_FRAME = { runA: 'walk', fall: 'crouch2', w1: 'walk', w2: 'walk2', w3: 'walk', w4: 'walk2',
     w5: 'walk', w6: 'walk2', w7: 'walk', w8: 'walk2' };
   const BOY_FRAME = { idle: 'b_idle', w1: 'b_w1', w2: 'b_w2', w3: 'b_w3', w4: 'b_w4', w5: 'b_w5', w6: 'b_w6',
@@ -2420,14 +2427,14 @@
       return (P.x + P.w / 2) < screenX ? -1 : 1;
     return w.face;
   }
-  // v86: NPC berjalan memakai frame jalan tampak samping (cewek g_w / cowok b_w,
-  // dibedakan tint) — sprite tampak depan hanya saat diam. Dulu sprite depan
-  // meluncur menyamping, kelihatan jelek.
-  const npcWalkKey = (kind, anim) => (kind === 'g' ? 'g_w' : 'b_w') + (Math.floor(anim * 1.35) % 8 + 1);
-  function drawWanderer(img, w, groundY, kind, tint) {
+  // v87: NPC berjalan memakai siklus jalan 4 frame dari sprite aslinya sendiri
+  // (sakura/mom/fest_f/fest_m/beach_m/beach_f/guard), jadi orangnya sama persis
+  // saat diam dan berjalan. v86 memakai frame pemain + tint: NPC berubah wujud.
+  const npcWalkKey = (id, anim) => id + '_w' + (Math.floor(anim * 1.35) % 4 + 1);
+  function drawWanderer(img, w, groundY, walkId) {
     const x = sceneX(w.x);
-    if (w.moving && kind) {
-      drawImg(npcWalkKey(kind, w.anim), 1 / 3, x, groundY, w.face, 0, 0, false, tint || '');
+    if (w.moving && walkId && IMG[walkId + '_w1']) {
+      drawImg(npcWalkKey(walkId, w.anim), 1 / 3, x, groundY, w.face, 0, 0, false, '');
     } else {
       drawImg(img, 1 / 3, x, groundY, npcFace(w, x), 0, 0, true, '');
     }
@@ -2439,11 +2446,9 @@
       const x = sceneX(p.x);
       g.save();
       g.globalAlpha = p.alpha;
-      const kind = p.id === 'naik' ? 'b' : 'g';
-      const tint = p.id === 'naik' ? 'hue-rotate(25deg) saturate(1.25) brightness(.95)'
-        : p.id === 'turun' ? 'sepia(.45) hue-rotate(-12deg)' : 'hue-rotate(35deg) saturate(1.15)';
-      if (p.moving) {
-        drawImg(npcWalkKey(kind, p.anim), (1 / 3) * Train.platformScale(p.y), x, p.y, p.face, 0, 0, false, tint);
+      const walkId = p.id === 'naik' ? 'guard' : p.id === 'turun' ? 'mom' : 'fest_f';
+      if (p.moving && IMG[walkId + '_w1']) {
+        drawImg(npcWalkKey(walkId, p.anim), (1 / 3) * Train.platformScale(p.y), x, p.y, p.face, 0, 0, false, '');
       } else {
         drawImg(ST_PASSENGER_IMG[p.id], (1 / 3) * Train.platformScale(p.y), x, p.y, npcFace(p, x), 0, 0, true, '');
       }
@@ -2460,16 +2465,16 @@
     if (inPic()) {
       drawSceneImg(PIC_IMG[picLoc], festLeft(), festWidth());
       if (picLoc === 'fest') {
-        drawWanderer('fnpc_f', WANDERERS.fest_f, FEST_GROUND, 'g', 'hue-rotate(35deg) saturate(1.15)');
-        drawWanderer('fnpc_m', WANDERERS.fest_m, FEST_GROUND, 'b', 'hue-rotate(-25deg)');
+        drawWanderer('fnpc_f', WANDERERS.fest_f, FEST_GROUND, 'fest_f');
+        drawWanderer('fnpc_m', WANDERERS.fest_m, FEST_GROUND, 'fest_m');
       } else if (picLoc === 'beach') {
-        drawWanderer('bnpc_m', WANDERERS.beach_m, FEST_GROUND, 'b', 'sepia(.35) saturate(1.3)');
-        drawWanderer('bnpc_f', WANDERERS.beach_f, FEST_GROUND, 'g', 'hue-rotate(-40deg) saturate(1.2)');
+        drawWanderer('bnpc_m', WANDERERS.beach_m, FEST_GROUND, 'beach_m');
+        drawWanderer('bnpc_f', WANDERERS.beach_f, FEST_GROUND, 'beach_f');
       } else if (picLoc === 'mall') {
-        drawWanderer('guard', WANDERERS.guard, FEST_GROUND, 'b', 'hue-rotate(25deg) saturate(1.25) brightness(.95)');
+        drawWanderer('guard', WANDERERS.guard, FEST_GROUND, 'guard');
       } else if (picLoc === 'hotel1' || picLoc === 'hotel2') {
         const hn = HOTEL_NPCS[picLoc];
-        drawWanderer(hn.img, hn.w, picGround(), picLoc === 'hotel1' ? 'b' : 'g', 'sepia(.25)');
+        drawWanderer(hn.img, hn.w, picGround(), picLoc === 'hotel1' ? 'beach_m' : 'fest_m');
       } else if (picLoc === 'stasiun') {
         drawStationTrain();
         drawStationPassengers(true); // yang lebih jauh dari kamera, di belakang pemain
@@ -2483,7 +2488,7 @@
     } else {
 
       drawSceneImg('street', 0, W);
-      if (NPC.moving) drawImg(npcWalkKey('g', NPC.anim), 1 / 3, NPC.x + 22, GROUND, NPC.face, 0, 0, false, 'hue-rotate(-30deg) saturate(1.1)');
+      if (NPC.moving && IMG.sakura_w1) drawImg(npcWalkKey('sakura', NPC.anim), 1 / 3, NPC.x + 22, GROUND, NPC.face, 0, 0, false, '');
       else drawImg('npc', 1 / 3, NPC.x + 22, GROUND, NPC.face, 0, 0, true, '');
       for (const walker of RAIN_WALKERS) {
         if (!NpcLife.walkerVisible(walker)) continue;
@@ -2494,7 +2499,7 @@
         drawImg(wKey, walker.moving ? RAIN_WALK_S : 1 / 3, walker.x + 22, GROUND, walker.face, wBob, wLean, !walker.moving, '');
         g.globalAlpha = 1;
       }
-      if (momW.moving) drawImg(npcWalkKey('g', momW.anim), 1 / 3, momW.x, GROUND, momW.face, 0, 0, false, 'sepia(.45) hue-rotate(-12deg)');
+      if (momW.moving && IMG.mom_w1) drawImg(npcWalkKey('mom', momW.anim), 1 / 3, momW.x, GROUND, momW.face, 0, 0, false, '');
       else drawImg('mom', 1 / 3, momW.x, GROUND, npcFace(momW, momW.x), 0, 0, true, '');
       drawFestSign();
     }
