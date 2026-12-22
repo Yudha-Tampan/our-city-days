@@ -113,3 +113,15 @@
 
 ## Diperbaiki
 - Kereta di Stasiun Kota kini memakai potongan frame asli dari video referensi. Posisi, ukuran, dan alas kereta di rel sama dengan video, termasuk saat mendekat dan berangkat. Sebelumnya posisi kereta ditebak dari perkiraan sehingga tidak tepat di rel.
+
+# Our City Days — v82
+
+## Diperbaiki
+- Kereta di Stasiun Kota kini digerakkan sistem fisika baru (`train.js`): kereta datang mengerem halus mengikuti kurva pengereman dan berhenti tepat di peron, berhenti sekitar 4 detik, lalu berangkat dengan akselerasi bertahap, pergi, dan jeda rel kosong sebelum kereta berikutnya. Sebelumnya kereta memakai 87 potongan frame video yang diputar berdasarkan jam dinding, sehingga saat datang kereta meluncur melayang di atas lantai peron, gerakannya patah-patah di 6 fps, dan masuk stasiun di tengah siklus membuat kereta teleport ke fase acak.
+- Waktu kereta kini hanya maju selama pemain berada di stasiun dan ikut berhenti saat pause, membuka HP, atau dialog. Masuk stasiun selalu memulai kedatangan kereta dari jauh.
+- Kereta selalu duduk di rel di balik garis kuning mengikuti perspektif latar, dan lewat di belakang tiang peron serta tepi lantai peron (okusi latar), tidak lagi menembus atau melayang di atas ubin peron.
+- Pemain tidak lagi bisa berjalan sampai ke garis kuning/area rel di ujung kanan peron, dan tidak bisa menembus tiang peron stasiun.
+- Aset kereta diringkas dari 87 frame menjadi 1 sprite, sehingga ukuran game lebih kecil dan loading lebih ringan.
+
+## Tes
+- Tes `train.test.js` baru: 6 tes untuk pengereman berhenti tepat tanpa overshoot, fase berhenti-berangkat-pergi-datang lagi, akselerasi berangkat bertahap (jerk terbatas), proyeksi perspektif monoton dan pose berhenti yang sama dengan frame lama, sudut roda yang diam saat kereta berhenti, dan reset kedatangan.

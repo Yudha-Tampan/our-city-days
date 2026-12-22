@@ -92,6 +92,8 @@
   const FEST_STATUS = { not_started: 'Belum Dimulai', in_progress: 'Sedang Berlangsung', completed: 'Selesai', claimed: 'Sudah Diklaim' };
   let FS_PRODUCTS = [], FS_PRODUCT = {}, FS_POOL = [], FS_NPC_NAME = {};
   let picLoc = null, festShop = null;
+  const stationTrain = Train.createTrain();
+  let wasStasiun = false; // untuk mendeteksi baru masuk stasiun (kereta di-reset ke awal kedatangan)
   const inPic = () => picLoc !== null;
   const productOf = id => PRODUCT[id] || FS_PRODUCT[id];
   const itemName = id => (productOf(id) ? productOf(id).name : id);
@@ -127,7 +129,8 @@
   });
   Object.assign(FILES, { portal_fx: 'assets/portal-effect.png' });
   Object.assign(FILES, { station: 'assets/stasiun.jpg' });
-  for (let n = 0; n < 87; n++) FILES['strain_' + n] = 'assets/stasiun-kereta/' + String(n).padStart(2, '0') + '.webp';
+  // Satu sprite kereta saja; gerakannya dihitung sistem fisika di train.js.
+  Object.assign(FILES, { strain: 'assets/stasiun-kereta/57.webp' });
   Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png', rain_m: 'assets/rain-npc-boy.png' });
   // NPC payung yang berjalan: 8 frame dari video umbrella walk (latar transparan). Dipakai saat moving.
   for (let n = 1; n <= 8; n++) FILES['rain_w' + n] = 'assets/rain-npc-walk_' + n + '.png';
@@ -2015,10 +2018,14 @@
     const prevFeet = P.y + P.h;
     P.y += P.vy * dt;
     const lo = inStore ? 100 : inRoom ? roomLeft() + 20 : inPic() ? festLeft() + 20 : 0;
-    const hi = (inStore ? 790 : inRoom ? roomLeft() + roomWidth() - 20 : inPic() ? festLeft() + festWidth() - 20 : W) - P.w;
+    // Di stasiun kaki pemain harus tetap di sisi peron dari garis kuning:
+    // batas kanan hanya 90% lebar scene, bukan sampai tepi rel.
+    const hi = (inStore ? 790 : inRoom ? roomLeft() + roomWidth() - 20
+      : inPic() ? festLeft() + festWidth() * (picLoc === 'stasiun' ? 0.90 : 1) - 20 : W) - P.w;
     const oldX = P.x;
     P.x = clamp(P.x + P.vx * dt, lo, hi);
     if (inRoom) P.x = resolveRoomX(oldX, P.x);
+    if (picLoc === 'stasiun') P.x = resolveStationX(oldX, P.x);
     let ground = gnd();
     if (inRoom) ground = Math.min(ground, roomTopBelow(prevFeet));
     if (P.y + P.h >= ground) {
@@ -2042,6 +2049,15 @@
     if (P.frameT >= 1 / A.fps) { P.frameT = 0; P.frame = A.once ? Math.min(P.frame + 1, A.frames.length - 1) : (P.frame + 1) % A.frames.length; }
 
     const pc = P.x + P.w / 2;
+
+    // Kereta stasiun: waktu hanya maju di sini (bukan jam dinding), jadi pause,
+    // HP, dan dialog ikut membekukannya. Baru masuk stasiun = kereta mulai
+    // datang dari jauh lagi, bukan teleport ke tengah siklus.
+    if (picLoc === 'stasiun') {
+      if (!wasStasiun) Train.reset(stationTrain);
+      if (!frozen && !dlg) Train.step(stationTrain, dt);
+    }
+    wasStasiun = picLoc === 'stasiun';
 
     if (!indoor() && !inPic()) {
       NpcLife.stepNpc(NPC, dt, { playerX: pc, minute: time, day: G.day, worldW: W, weather: NpcLife.weatherAt(G.day, time) });
@@ -2110,116 +2126,58 @@
     g.restore();
   }
 
-  // Kereta di Stasiun Kota. Setiap frame adalah potongan asli dari video referensi (6 frame per detik),
-  // jadi bentuk, ukuran, dan posisi di rel sama persis dengan video. ST_META = [x, y, w, h] tiap frame.
-  const ST_FPS = 6, ST_FRAMES = 87;
-  const ST_META = [
-    [443, 223, 244, 147],
-    [443, 223, 244, 147],
-    [443, 223, 244, 147],
-    [443, 223, 244, 147],
-    [443, 223, 244, 147],
-    [443, 223, 244, 147],
-    [443, 223, 244, 147],
-    [443, 223, 244, 147],
-    [443, 223, 245, 147],
-    [443, 223, 247, 146],
-    [443, 222, 248, 148],
-    [443, 221, 248, 149],
-    [443, 221, 248, 149],
-    [443, 220, 248, 151],
-    [443, 219, 248, 152],
-    [443, 218, 248, 154],
-    [443, 216, 248, 156],
-    [443, 215, 248, 158],
-    [443, 213, 248, 160],
-    [443, 211, 248, 162],
-    [443, 210, 248, 161],
-    [443, 207, 248, 162],
-    [443, 206, 248, 159],
-    [443, 206, 248, 158],
-    [443, 206, 248, 160],
-    [443, 198, 380, 188],
-    [443, 196, 392, 191],
-    [443, 193, 406, 196],
-    [443, 192, 416, 199],
-    [443, 189, 429, 203],
-    [443, 188, 439, 206],
-    [443, 185, 449, 210],
-    [443, 184, 460, 212],
-    [443, 183, 468, 214],
-    [443, 181, 476, 218],
-    [443, 180, 484, 219],
-    [443, 179, 490, 222],
-    [443, 178, 496, 223],
-    [443, 177, 503, 225],
-    [443, 176, 504, 226],
-    [443, 176, 508, 226],
-    [443, 175, 510, 228],
-    [443, 175, 512, 228],
-    [443, 175, 512, 228],
-    [443, 175, 512, 228],
-    [443, 175, 512, 228],
-    [443, 175, 511, 229],
-    [443, 175, 511, 229],
-    [443, 175, 511, 229],
-    [443, 175, 511, 229],
-    [443, 175, 511, 229],
-    [443, 175, 511, 229],
-    [443, 175, 511, 229],
-    [443, 175, 514, 229],
-    [443, 175, 512, 229],
-    [443, 175, 517, 229],
-    [443, 175, 517, 229],
-    [443, 174, 517, 230],
-    [443, 174, 517, 231],
-    [445, 174, 515, 232],
-    [449, 173, 511, 233],
-    [453, 172, 507, 235],
-    [458, 171, 502, 236],
-    [462, 170, 498, 238],
-    [468, 170, 492, 240],
-    [476, 168, 484, 242],
-    [483, 167, 477, 243],
-    [491, 166, 469, 244],
-    [500, 165, 460, 245],
-    [511, 163, 449, 245],
-    [513, 162, 447, 248],
-    [513, 163, 447, 247],
-    [513, 168, 447, 240],
-    [513, 167, 447, 243],
-    [513, 169, 447, 241],
-    [513, 173, 447, 237],
-    [513, 171, 447, 239],
-    [513, 174, 447, 236],
-    [513, 177, 447, 233],
-    [513, 180, 447, 229],
-    [513, 175, 447, 234],
-    [513, 176, 447, 233],
-    [513, 178, 447, 231],
-    [513, 179, 447, 230],
-    [777, 181, 183, 228],
-    [805, 176, 155, 233],
-    [832, 175, 128, 207]
-  ];
-  const ST_CYCLE = 20, ST_ARRIVE = 3, ST_ARRIVE_X = -280;
-  const stEaseOut = s => 1 - Math.pow(1 - s, 3);
-  function drawStationTrain() {
-    const k = (performance.now() / 1000) % ST_CYCLE;
+  // Tiang peron stasiun itu benda padat: pemain tidak bisa jalan menembusnya.
+  // Rentang tiang di koordinat scene 960x540 sekitar x 432-462.
+  function resolveStationX(oldX, newX) {
     const sx = festWidth() / 960;
-    let f, dx = 0;
-    if (k < ST_ARRIVE) {
-      // datang dari kiri: frame pertama (kereta berhenti) digeser dari luar layar
-      f = 0;
-      dx = (ST_ARRIVE_X - ST_META[0][0]) * (1 - stEaseOut(k / ST_ARRIVE));
-    } else {
-      f = Math.floor((k - ST_ARRIVE) * ST_FPS);
-      if (f >= ST_FRAMES) return; // jeda kosong sebelum kereta berikutnya
-    }
-    const im = IMG['strain_' + f];
+    const x0 = festLeft() + 432 * sx, x1 = festLeft() + 462 * sx;
+    const hw = FOOT_HW * sx, cx = newX + P.w / 2;
+    if (cx + hw <= x0 || cx - hw >= x1) return newX;
+    if (newX > oldX) return x0 - hw - P.w / 2;
+    if (newX < oldX) return x1 + hw - P.w / 2;
+    // Sudah terlanjur di dalam tiang (mis. dari save lama): dorong ke sisi terdekat.
+    return (cx - x0 < x1 - cx ? x0 - hw : x1 + hw) - P.w / 2;
+  }
+
+  // Kereta di Stasiun Kota. Gerakannya dihitung train.js (fisika di sepanjang rel
+  // + proyeksi perspektif), digambar dari satu sprite yang dijangkar di hidung-bawah
+  // kereta. Setelah kereta, latar digambar ulang di area depan (lantai peron di bawah
+  // garis kuning dan tiang peron) supaya kereta lewat di belakangnya, bukan menembus.
+  function drawStationTrain() {
+    if (stationTrain.phase === 'gone') return;
+    const im = IMG.strain, bg = IMG.station;
     if (!im) return;
-    const [x, y, w, h] = ST_META[f];
-    g.drawImage(im, festLeft() + (x + dx) * sx, y, w * sx, h);
+    const sx = festWidth() / 960, left = festLeft();
+    const p = Train.pose(stationTrain.s);
+    const x = left + p.x * sx, y = p.y, w = p.w * sx, h = p.h;
+    // Bayangan kontak di bawah bogie supaya kereta terasa menapak di rel.
+    g.save();
+    g.strokeStyle = 'rgba(15,25,45,.16)';
+    g.lineWidth = Math.max(2, 4 * p.scale);
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(left + (p.x + 0.08 * p.w) * sx, y + 0.745 * h + 3);
+    g.lineTo(left + (p.x + 0.96 * p.w) * sx, y + 0.99 * h + 3);
+    g.stroke();
+    g.restore();
+    g.drawImage(im, x, y, w, h);
+    if (!bg) return;
+    // Oklusi lantai peron: gambar ulang latar di bawah diagonal garis kuning.
+    g.save();
+    g.beginPath();
+    g.moveTo(left + 255 * sx, 335);
+    g.lineTo(left + 960 * sx, 455);
+    g.lineTo(left + 960 * sx, H);
+    g.lineTo(left + 255 * sx, H);
+    g.closePath();
+    g.clip();
+    g.drawImage(bg, left, 0, festWidth(), H);
+    g.restore();
+    // Oklusi tiang peron (scene x 418-447, y 105-365): kereta lewat di belakang tiang.
+    g.drawImage(bg,
+      418 / 960 * bg.naturalWidth, 105 / 540 * bg.naturalHeight,
+      29 / 960 * bg.naturalWidth, 260 / 540 * bg.naturalHeight,
+      left + 418 * sx, 105, 29 * sx, 260);
   }
 
   function render() {
