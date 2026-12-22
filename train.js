@@ -191,39 +191,120 @@
   const jumpGravity = feetY => JUMP_GRAVITY * platformScale(feetY);
   const jumpApex = feetY => (JUMP_VY * JUMP_VY) / (2 * JUMP_GRAVITY) * platformScale(feetY);
 
-  // Batas kiri area jalan mengikuti perspektif peron: jauh (kaki kecil)
-  // batasnya lebih ke kanan (di kanan bangku), dekat kamera boleh lebih kiri.
-  const platformLeftX = feetY => feetY <= 428 ? 130
-    : 130 - (Math.min(PLATFORM_MAX_Y, feetY) - 428) * (82 / (PLATFORM_MAX_Y - 428));
+  // Batas kiri area jalan mengikuti kaki dinding kaca di latar: garis
+  // dinding-lantai miring dari sekitar (58,348) ke (42,400) lalu lantai
+  // terbuka sampai tepi layar di depan bangku. v89 memakai 130 untuk semua
+  // kedalaman <= 428 (117 di kedalaman default 440), jadi ada tembok tak
+  // terlihat di lantai kosong jauh di kanan bangku.
+  const LEFT_EDGE = [[348, 58], [400, 42], [502, 32]];
+  const platformLeftX = feetY => {
+    const y = Math.max(LEFT_EDGE[0][0], Math.min(PLATFORM_MAX_Y, feetY));
+    for (let i = 0; i < LEFT_EDGE.length - 1; i++) {
+      const [y0, x0] = LEFT_EDGE[i], [y1, x1] = LEFT_EDGE[i + 1];
+      if (y <= y1) return x0 + (x1 - x0) * ((y - y0) / (y1 - y0));
+    }
+    return LEFT_EDGE[LEFT_EDGE.length - 1][1];
+  };
   const PLATFORM_RIGHT_X = 940;
 
-  // Benda padat di peron (koordinat scene): bangku kiri, tiang-tiang peron.
-  // y0-y1 = rentang kedalaman kaki tempat benda itu menempati ruang; kaki
-  // lebih dekat kamera dari y1 berarti lewat di depan benda (boleh).
+  // Benda padat di peron (koordinat scene 960x540), diukur dari alas visual
+  // di latar bersih (station-assets): x0-x1 = lebar alas, y0-y1 = tapak
+  // kedalaman alasnya (y1 = tepi bawah alas di layar, y0 = tepi belakang).
+  // Kaki lebih dekat kamera dari y1 = lewat di depan benda (boleh); kaki
+  // di atas y0 = di belakang benda (boleh, sejauh garis kuning mengizinkan).
+  // v89 memberi y1 jauh di bawah alas (tiang utama alasnya berakhir y~347
+  // tapi memblokir sampai y422, tiang tengah alas y~326 memblokir sampai
+  // y388, plus kotak x176-196 yang tidak ada bendanya), sehingga pemain
+  // menabrak tembok tak terlihat padahal kakinya sudah jauh di depan tiang.
+  // Tiang-tiang sisi rel memang berada di balik garis kuning: kaki pemain
+  // selalu di depan alasnya, jadi mereka tidak lagi memblokir jalan.
   const STATION_SOLIDS = [
-    { x0: -10, x1: 88, y0: 328, y1: 428 },   // bangku kiri
-    { x0: 98, x1: 116, y0: 328, y1: 364 },   // tiang jauh kiri
-    { x0: 176, x1: 196, y0: 328, y1: 372 },  // tiang tengah-jauh
-    { x0: 296, x1: 320, y0: 328, y1: 388 },  // tiang tengah
-    { x0: 410, x1: 455, y0: 328, y1: 422 }   // tiang utama dekat rel
+    { name: 'bangku (dudukan)', x0: -10, x1: 90, y0: 330, y1: 362 },
+    { name: 'bangku (kaki depan)', x0: -10, x1: 70, y0: 362, y1: 396 },
+    { name: 'tiang kiri depan', x0: 50, x1: 88, y0: 334, y1: 350 },
+    { name: 'tempat sampah', x0: 90, x1: 118, y0: 336, y1: 350 },
+    { name: 'tiang kiri jauh', x0: 98, x1: 118, y0: 312, y1: 326 },
+    { name: 'tiang jauh 1', x0: 222, x1: 236, y0: 297, y1: 311 },
+    { name: 'tiang jauh 2', x0: 240, x1: 258, y0: 300, y1: 316 },
+    { name: 'tiang tengah', x0: 301, x1: 325, y0: 311, y1: 327 },
+    { name: 'tiang utama', x0: 408, x1: 442, y0: 331, y1: 349 }
   ];
-  // Selesaikan tabrakan pemain (cx = tengah kaki scene x, feetY = kedalaman)
-  // dengan benda padat + batas peron. Murni: mengembalikan posisi baru.
+  const insideSolid = (b, cx, feetY, hw) =>
+    cx + hw > b.x0 && cx - hw < b.x1 && feetY >= b.y0 && feetY <= b.y1;
+  // Apakah titik kaki (cx, feetY) berada di dalam benda padat mana pun?
+  const insideStationSolid = (cx, feetY, footHW) =>
+    STATION_SOLIDS.some(b => insideSolid(b, cx, feetY, footHW || 12));
+
+  // Dorong keluar dari benda padat lewat sisi terdekat (untuk posisi yang
+  // terlanjur di dalam, mis. hasil dorongan pemisahan badan). Menghormati
+  // batas kiri/kanan: keluar ke kiri bangku tidak boleh menembus dinding.
+  const depenetrate = (cx, feetY, hw) => {
+    for (let iter = 0; iter < 8; iter++) {
+      const b = STATION_SOLIDS.find(s => insideSolid(s, cx, feetY, hw));
+      if (!b) break;
+      const exits = [
+        { d: cx - (b.x0 - hw), cx: b.x0 - hw, feetY },
+        { d: (b.x1 + hw) - cx, cx: b.x1 + hw, feetY },
+        { d: feetY - (b.y0 - 0.5), cx, feetY: b.y0 - 0.5 },
+        { d: (b.y1 + 0.5) - feetY, cx, feetY: b.y1 + 0.5 }
+      ].filter(e => e.cx >= platformLeftX(e.feetY) - 0.01
+        && e.cx <= PLATFORM_RIGHT_X
+        && e.feetY >= Math.max(PLATFORM_MIN_Y, yellowLineY(e.cx) + 16) - 0.01
+        && e.feetY <= PLATFORM_MAX_Y);
+      if (!exits.length) break;
+      // Utamakan keluar yang tidak mendarat di benda lain (dudukan dan
+      // kaki bangku bersebelahan), baru jarak terdekat.
+      exits.sort((a, z) =>
+        (insideStationSolid(a.cx, a.feetY, hw) ? 1 : 0)
+        - (insideStationSolid(z.cx, z.feetY, hw) ? 1 : 0) || a.d - z.d);
+      cx = exits[0].cx; feetY = exits[0].feetY;
+    }
+    return { cx, feetY };
+  };
+
+  // Selesaikan gerak pemain (cx = tengah kaki scene x, feetY = kedalaman)
+  // dari posisi lama ke posisi yang diinginkan, melawan benda padat +
+  // batas peron + garis kuning. Gerak dipecah per sumbu (X dulu, lalu
+  // kedalaman) dalam sub-langkah kecil: menabrak benda secara diagonal
+  // membuat pemain meluncur menyusuri benda itu, bukan berhenti total
+  // (kedua sumbu batal) seperti logika v89. Murni: kembalikan posisi baru.
   const resolveStation = (cx, feetY, oldCx, oldFeetY, footHW) => {
     const hw = footHW || 12;
-    feetY = clampPlatformY(cx, feetY);
-    for (const b of STATION_SOLIDS) {
-      if (cx + hw <= b.x0 || cx - hw >= b.x1 || feetY < b.y0 || feetY > b.y1) continue;
-      if (oldCx + hw <= b.x0) cx = b.x0 - hw;
-      else if (oldCx - hw >= b.x1) cx = b.x1 + hw;
-      else if (oldFeetY > b.y1) feetY = b.y1 + 1;
-      else if (oldFeetY < b.y0) feetY = b.y0 - 1;
-      else cx = (cx - b.x0 < b.x1 - cx ? b.x0 - hw : b.x1 + hw);
-      feetY = clampPlatformY(cx, feetY);
+    let x = Number.isFinite(oldCx) ? oldCx : cx;
+    let y = Number.isFinite(oldFeetY) ? oldFeetY : feetY;
+    // Posisi awal yang terlanjur di dalam benda dikeluarkan dulu dengan
+    // lembut, supaya gerak berikutnya tidak menyentak ke tepi terjauh.
+    ({ cx: x, feetY: y } = depenetrate(
+      Math.max(platformLeftX(y), Math.min(PLATFORM_RIGHT_X, x)),
+      clampPlatformY(x, y), hw));
+    const dx = cx - x, dy = feetY - y;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
+    for (let i = 0; i < steps; i++) {
+      // Sumbu X pada kedalaman sekarang: berhenti tepat di sisi benda,
+      // sumbu kedalaman di bawah tetap jalan (meluncur).
+      let nx = x + dx / steps;
+      nx = Math.max(platformLeftX(y), Math.min(PLATFORM_RIGHT_X, nx));
+      for (const b of STATION_SOLIDS) {
+        if (!insideSolid(b, nx, y, hw)) continue;
+        nx = dx > 0 ? Math.min(nx, b.x0 - hw) : Math.max(nx, b.x1 + hw);
+      }
+      x = nx;
+      // Sumbu kedalaman pada x hasil sumbu X.
+      let ny = clampPlatformY(x, y + dy / steps);
+      for (const b of STATION_SOLIDS) {
+        if (!insideSolid(b, x, ny, hw)) continue;
+        ny = dy < 0 ? Math.max(ny, b.y1 + 0.5) : Math.min(ny, b.y0 - 0.5);
+      }
+      y = clampPlatformY(x, ny);
+      // Garis kuning/batas kiri bisa mendorong kaki masuk benda (mis.
+      // jalan ke kanan di kedalaman jauh); keluarkan lewat sisi terdekat.
+      if (insideStationSolid(x, y, hw)) ({ cx: x, feetY: y } = depenetrate(x, y, hw));
     }
-    cx = Math.max(platformLeftX(feetY), Math.min(PLATFORM_RIGHT_X, cx));
-    feetY = clampPlatformY(cx, feetY);
-    return { cx, feetY };
+    // Batas akhir tanpa pernah mendorong masuk benda.
+    x = Math.max(platformLeftX(y), Math.min(PLATFORM_RIGHT_X, x));
+    y = clampPlatformY(x, y);
+    if (insideStationSolid(x, y, hw)) ({ cx: x, feetY: y } = depenetrate(x, y, hw));
+    return { cx: x, feetY: y };
   };
 
   return {
@@ -233,6 +314,7 @@
     JUMP_VY, JUMP_GRAVITY, STATION_SOLIDS,
     project, pose, drawPose, createTrain, step, reset,
     yellowLineY, clampPlatformY, platformScale,
-    jumpVelocity, jumpGravity, jumpApex, platformLeftX, resolveStation
+    jumpVelocity, jumpGravity, jumpApex, platformLeftX, resolveStation,
+    insideStationSolid
   };
 });

@@ -2444,20 +2444,27 @@
   // bangku kiri dan tiang-tiang solid di kedalaman tempat mereka berada,
   // lewat di depannya (kaki lebih dekat kamera) tetap boleh.
   // Penumpang dan pemain tidak saling menembus: badan yang tumpang tindih
-  // didorong terpisah (NPC lebih banyak bergeser, pemain hanya sedikit),
-  // lalu masing-masing dikembalikan ke area peron yang sah.
+  // didorong terpisah dengan lembut (radius badan 23px, bukan 34px seperti
+  // v89 yang terasa seperti medan gaya 68px; NPC mengalah jauh lebih banyak
+  // daripada pemain, dorongan dibatasi per frame), lalu masing-masing
+  // dikembalikan ke area peron yang sah. Urutannya selalu: gerak pemain ->
+  // meluncur di benda padat -> pemisahan badan -> clamp ulang, dan clamp
+  // ulang dihitung dari posisi sebelum pemisahan (bukan posisi hasil
+  // dorongan sebagai posisi lama) supaya tidak ada yang menyentak ke tepi
+  // benda atau terdorong masuk bangku/tiang.
   function separateStationBodies() {
     const sx = festWidth() / 960;
-    const player = { x: playerSceneX(), y: stY, radiusX: 34, radiusY: 16, weight: 0.35, isPlayer: true };
+    const player = { x: playerSceneX(), y: stY, radiusX: 23, radiusY: 10, weight: 0.18, isPlayer: true };
     const bodies = [player];
     for (const p of ST_PASSENGERS) {
       if (!NpcLife.stationPassengerVisible(p) || p.alpha < 0.5) continue;
-      bodies.push({ x: p.x, y: p.y, radiusX: 34, radiusY: 16, weight: 1, passenger: p });
+      bodies.push({ x: p.x, y: p.y, radiusX: 23, radiusY: 10, weight: 1, passenger: p });
     }
     if (bodies.length < 2) return;
-    NpcLife.separateBodies(bodies, 5);
+    for (const b of bodies) { b.preX = b.x; b.preY = b.y; }
+    NpcLife.separateBodies(bodies, 3, { maxPush: 5 });
     for (const b of bodies) {
-      const r = Train.resolveStation(b.x, b.y, b.x, b.y, 12);
+      const r = Train.resolveStation(b.x, b.y, b.preX, b.preY, 12);
       if (b.isPlayer) {
         stY = r.feetY;
         P.x = festLeft() + r.cx * sx - P.w / 2;

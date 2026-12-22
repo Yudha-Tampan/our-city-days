@@ -650,6 +650,54 @@ test('separateBodies: penumpang dan pemain tidak saling menembus', () => {
   assert.ok(Math.abs(bodies[0].x - 500) < 40);
 });
 
+test('separateBodies v90: radius kecil, dorongan lembut, NPC mengalah lebih banyak', () => {
+  // Badan berjarak 50px tidak lagi saling dorong (v89: medan gaya 68px).
+  const far = [
+    { x: 500, y: 440, radiusX: 23, radiusY: 10, weight: 0.18 },
+    { x: 550, y: 440, radiusX: 23, radiusY: 10, weight: 1 }
+  ];
+  NpcLife.separateBodies(far, 3, { maxPush: 5 });
+  assert.equal(far[0].x, 500);
+  assert.equal(far[1].x, 550);
+  // Tumpang tindih: geseran per panggilan dibatasi maxPush dan pemain
+  // (weight kecil) bergeser jauh lebih sedikit daripada NPC.
+  const bodies = [
+    { x: 500, y: 440, radiusX: 23, radiusY: 10, weight: 0.18 },
+    { x: 510, y: 440, radiusX: 23, radiusY: 10, weight: 1 }
+  ];
+  NpcLife.separateBodies(bodies, 3, { maxPush: 5 });
+  const playerMoved = Math.abs(bodies[0].x - 500);
+  const npcMoved = Math.abs(bodies[1].x - 510);
+  assert.ok(playerMoved <= 5 && npcMoved <= 5, 'dorongan melebihi batas lembut');
+  assert.ok(playerMoved < npcMoved / 3,
+    `pemain bergeser ${playerMoved}, NPC ${npcMoved}: NPC harus mengalah lebih banyak`);
+  // Diterapkan berulang antar-frame, badan akhirnya terpisah penuh.
+  for (let i = 0; i < 30; i++) NpcLife.separateBodies(bodies, 3, { maxPush: 5 });
+  assert.ok(Math.abs(bodies[1].x - bodies[0].x) >= 45, 'badan tidak terpisah setelah beberapa frame');
+});
+
+test('pemisahan badan tidak mendorong pemain masuk benda padat stasiun', () => {
+  const Train = require('../train.js');
+  // Pemain tepat di kanan kaki bangku (tepi sah cx=82, fy=380), NPC
+  // tumpang tindih dari kanan mendorong pemain ke arah bangku.
+  const player = { x: 84, y: 380, radiusX: 23, radiusY: 10, weight: 0.18 };
+  const npc = { x: 100, y: 380, radiusX: 23, radiusY: 10, weight: 1 };
+  for (let frame = 0; frame < 30; frame++) {
+    const pre = [{ x: player.x, y: player.y }, { x: npc.x, y: npc.y }];
+    const bodies = [player, npc];
+    NpcLife.separateBodies(bodies, 3, { maxPush: 5 });
+    bodies.forEach((b, i) => {
+      // Clamp ulang dari posisi sebelum pemisahan, seperti game.js.
+      const r = Train.resolveStation(b.x, b.y, pre[i].x, pre[i].y, 12);
+      b.x = r.cx; b.y = r.feetY;
+      assert.ok(!Train.insideStationSolid(b.x, b.y, 12),
+        `frame ${frame}: badan ${i} masuk bangku di cx=${b.x} fy=${b.y}`);
+    });
+  }
+  // Pemain tidak terjebak: tetap bisa jalan pergi ke kanan dan ke depan.
+  assert.ok(player.x >= 80, `pemain terdorong masuk bangku cx=${player.x}`);
+});
+
 test('depthOrder: yang jauh digambar sebelum yang dekat', () => {
   const ordered = NpcLife.depthOrder([{ y: 470 }, { y: 410 }, { y: 440 }]);
   assert.deepEqual(ordered.map(b => b.y), [410, 440, 470]);

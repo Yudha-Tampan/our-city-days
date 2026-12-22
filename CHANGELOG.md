@@ -212,3 +212,13 @@
 
 ## Tes
 - Tes baru: pemisahan badan penumpang/pemain, urutan kedalaman, siklus penumpang masuk dari pintu masuk, dan proporsi kereta kaku di lebar 960/1280/1440. Seluruh 74 tes lulus.
+
+# Our City Days — v90
+
+## Diperbaiki
+- Tembok tak terlihat di Stasiun Kota hilang. Kotak tabrakan tiang/bangku sebelumnya jauh lebih besar daripada bendanya: tiang utama alasnya berakhir di y~347 tapi memblokir jalan sampai kedalaman y422, tiang tengah alas y~326 memblokir sampai y388, ada kotak penghalang di x176-196 yang tidak ada bendanya, dan batas kiri peron berhenti di x130 (x117 di kedalaman awal) padahal lantai di kirinya kosong sampai bangku. Sekarang tapak tabrakan diukur rapat dari alas visual tiap tiang, bangku (dudukan dan kaki depan terpisah), dan tempat sampah, dan batas kiri mengikuti kaki dinding kaca (x~38 di kedalaman awal), jadi pemain bisa jalan di depan tiang dan di depan bangku tanpa kepentok apa pun. Tiang sisi rel memang berada di balik garis kuning, jadi kaki pemain selalu lewat di depannya dengan mulus.
+- Menabrak benda secara diagonal (jalan menyamping sambil maju/mundur kedalaman) kini membuat karakter meluncur menyusuri benda itu, bukan berhenti total seperti kena tembok.
+- Dorongan antar-badan penumpang diperlembut: radius badan 23px (sebelumnya 34px, terasa seperti medan gaya 68px), dorongan dibatasi tiap frame, dan NPC mengalah jauh lebih banyak daripada pemain. Pemisahan badan juga tidak lagi bisa mendorong pemain masuk bangku/tiang atau menyentakkannya ke tepi benda.
+
+## Tes
+- Tes grid simulasi baru: jalan kiri-kanan dan kanan-kiri di semua kedalaman kaki (348-502 tiap 10px) dan jalan kedalaman di semua x (tiap 40px), memastikan selalu sampai tujuan atau berhenti hanya di tepi benda asli dengan jalan memutar, tidak pernah masuk benda, dan garis kuning selalu dihormati. Ditambah tes meluncur diagonal, tapak rapat ke alas visual, dan pemisahan badan lembut/tidak mendorong masuk bangku. Seluruh 79 tes lulus.

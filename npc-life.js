@@ -692,11 +692,14 @@
 
   // Pisahkan badan-badan yang tumpang tindih (penumpang + pemain di peron).
   // bodies: [{x, y, radiusX, radiusY, weight}] diubah di tempat. Jarak
-  // dihitung elips (lebar badan ~76px, toleransi kedalaman ~36px) supaya
-  // orang bisa lewat sedikit di depan/belakang tanpa saling menembus.
-  // weight kecil = lebih sulit digeser (pemain), weight 0 = tetap.
-  const separateBodies = (bodies, iterations) => {
+  // dihitung elips supaya orang bisa lewat sedikit di depan/belakang tanpa
+  // saling menembus. weight kecil = lebih sulit digeser (pemain), 0 = tetap.
+  // opts.maxPush membatasi total geseran tiap badan per panggilan (px),
+  // jadi pemisahan terasa lembut bertahap antar-frame, bukan sentakan
+  // seperti menabrak tembok (v89: radius 34+34=68px tanpa batas dorong).
+  const separateBodies = (bodies, iterations, opts) => {
     const list = (bodies || []).filter(b => b && Number.isFinite(b.x) && Number.isFinite(b.y));
+    const start = list.map(b => ({ x: b.x, y: b.y }));
     for (let iter = 0; iter < (iterations || 4); iter++) {
       let any = false;
       for (let i = 0; i < list.length; i++) {
@@ -720,6 +723,18 @@
         }
       }
       if (!any) break;
+    }
+    const maxPush = opts && Number.isFinite(opts.maxPush) ? Math.max(0, opts.maxPush) : Infinity;
+    if (maxPush !== Infinity) {
+      // Batas diskala weight: badan ringan digeser (pemain) batasnya jauh
+      // lebih kecil daripada NPC, jadi cap tidak menyamakan keduanya.
+      const maxWeight = Math.max(0.0001, ...list.map(b => (b.weight === undefined ? 1 : b.weight)));
+      list.forEach((b, i) => {
+        const cap = maxPush * Math.min(1, (b.weight === undefined ? 1 : b.weight) / maxWeight);
+        const dx = b.x - start[i].x, dy = b.y - start[i].y;
+        const d = Math.hypot(dx, dy);
+        if (d > cap) { b.x = start[i].x + dx * (cap / d); b.y = start[i].y + dy * (cap / d); }
+      });
     }
     return list;
   };

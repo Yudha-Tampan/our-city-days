@@ -139,42 +139,130 @@ test('lompat di peron diskala kedalaman: puncak sebanding ukuran karakter', () =
   assert.ok(Train.jumpApex(Train.PLATFORM_MAX_Y) > Train.jumpApex(Train.PLATFORM_DEFAULT_Y));
 });
 
-test('benda padat peron: bangku dan tiang tidak bisa ditembus di kedalaman mana pun', () => {
-  // Simulasi jalan horizontal menembus tiap benda di berbagai kedalaman.
+test('benda padat peron: tapak rapat ke alas visual, tidak ada tembok tak terlihat', () => {
+  // Alas visual terukur di latar 960x540: tiang utama berakhir y~347,
+  // tiang tengah y~326, bangku kaki depan y~396. Solid tidak boleh
+  // memblokir jauh di bawah alasnya (bug v90: tiang utama sampai y422).
   for (const b of Train.STATION_SOLIDS) {
-    for (const feetY of [b.y0 + 2, (b.y0 + b.y1) / 2, b.y1 - 2]) {
-      let cx = b.x0 - 60, fy = Train.clampPlatformY(cx, feetY);
-      for (let i = 0; i < 200; i++) {
-        const oldCx = cx, oldFy = fy;
-        cx += 3; // jalan ke kanan menembus benda
-        const r = Train.resolveStation(cx, fy, oldCx, oldFy, 12);
-        cx = r.cx; fy = r.feetY;
-        const inside = cx + 12 > b.x0 && cx - 12 < b.x1 && fy >= b.y0 && fy <= b.y1;
-        assert.ok(!inside, `tembus benda x${b.x0}-${b.x1} di cx=${cx} fy=${fy}`);
-      }
-    }
-    // Lewat di depan benda (kaki lebih dekat kamera dari y1) tetap boleh.
-    const frontY = Math.min(Train.PLATFORM_MAX_Y, b.y1 + 30);
-    if (frontY > b.y1) {
-      let cx = b.x0 - 60, fy = frontY, crossed = false;
-      for (let i = 0; i < 200; i++) {
-        const oldCx = cx;
-        cx += 3;
-        const r = Train.resolveStation(cx, fy, oldCx, fy, 12);
-        cx = r.cx; fy = r.feetY;
-        if (cx > b.x1 + 12) crossed = true;
-      }
-      assert.ok(crossed, `tidak bisa lewat di depan benda x${b.x0}-${b.x1}`);
-    }
+    assert.ok(b.y1 - b.y0 <= 36, `${b.name} tapak kedalaman terlalu tebal`);
   }
-  // Batas kiri peron: tidak bisa ke tepi ekstrem di belakang bangku/HUD.
+  const main = Train.STATION_SOLIDS.find(b => b.name === 'tiang utama');
+  assert.ok(main.y1 <= 352 && main.x0 >= 405 && main.x1 <= 445);
+  // Jalan di depan tiang utama/tengah pada kedalaman yang dulu terblokir
+  // (feetY 360-422 di x tiang) sekarang bebas.
+  for (const feetY of [360, 380, 400, 422, 440]) {
+    let cx = 340, fy = Train.clampPlatformY(cx, feetY);
+    for (let i = 0; i < 200 && cx < 560; i++) {
+      const r = Train.resolveStation(cx + 3, feetY, cx, fy, 12);
+      cx = r.cx; fy = r.feetY;
+      assert.ok(!Train.insideStationSolid(cx, fy, 12));
+    }
+    assert.ok(cx >= 560, `terhalang di depan tiang pada feetY=${feetY}, berhenti cx=${cx}`);
+  }
+  // Batas kiri mengikuti dinding, bukan 130/117 di lantai kosong.
+  assert.ok(Train.platformLeftX(440) <= 40, `batas kiri default ${Train.platformLeftX(440)}`);
+  assert.ok(Train.platformLeftX(502) <= 34);
+  assert.ok(Train.platformLeftX(348) <= 60);
   for (const feetY of [348, 400, 440, 502]) {
     const r = Train.resolveStation(-500, feetY, -500, feetY, 12);
-    assert.ok(r.cx >= Train.platformLeftX(r.feetY), `cx=${r.cx} terlalu kiri di feetY=${feetY}`);
-    assert.ok(r.cx >= 48);
+    assert.ok(r.cx >= Train.platformLeftX(r.feetY) - 0.01);
+    assert.ok(!Train.insideStationSolid(r.cx, r.feetY, 12));
   }
   // Batas kanan tetap di peron.
   assert.ok(Train.resolveStation(2000, 480, 2000, 480, 12).cx <= Train.PLATFORM_RIGHT_X);
+});
+
+// Simulasi jalan seperti game.js: tiap frame minta geser (dx, dy) dari
+// posisi sekarang, resolveStation yang memutuskan hasil akhir.
+function simulate(startCx, startFy, dx, dy, done, maxSteps = 3000) {
+  let cx = startCx, fy = Train.clampPlatformY(cx, startFy);
+  let stuck = 0, maxStuck = 0;
+  for (let i = 0; i < maxSteps; i++) {
+    const r = Train.resolveStation(cx + dx, fy + dy, cx, fy, 12);
+    assert.ok(!Train.insideStationSolid(r.cx, r.feetY, 12),
+      `masuk benda padat di cx=${r.cx} fy=${r.feetY}`);
+    assert.ok(r.feetY >= Train.yellowLineY(r.cx) + 16 - 0.01,
+      `menyeberangi garis kuning di cx=${r.cx} fy=${r.feetY}`);
+    assert.ok(r.cx >= Train.platformLeftX(r.feetY) - 0.01 && r.cx <= Train.PLATFORM_RIGHT_X);
+    stuck = Math.hypot(r.cx - cx, r.feetY - fy) < 0.001 ? stuck + 1 : 0;
+    maxStuck = Math.max(maxStuck, stuck);
+    cx = r.cx; fy = r.feetY;
+    if (done(cx, fy)) return { cx, fy, maxStuck, reached: true };
+    if (stuck > 10) return { cx, fy, maxStuck, reached: false };
+  }
+  return { cx, fy, maxStuck, reached: false };
+}
+
+test('grid peron: jalan sepanjang peron di semua kedalaman, berhenti hanya di benda asli', () => {
+  for (let feetY = 348; feetY <= 502; feetY += 10) {
+    // Kiri -> kanan dari titik sah paling kiri di kedalaman ini.
+    let startX = Train.platformLeftX(feetY);
+    while (Train.insideStationSolid(startX, Train.clampPlatformY(startX, feetY), 12)) startX += 1;
+    const right = simulate(startX, feetY, 3, 0, cx => cx >= 930);
+    assert.ok(right.reached, `feetY=${feetY} tidak sampai ujung kanan (cx=${right.cx})`);
+    // Kanan -> kiri sambil menahan kedalaman (dy mengimbangi garis kuning):
+    // harus sampai batas dinding, atau berhenti tepat di tepi kanan benda
+    // asli (bangku/tempat sampah) yang memang menempati kedalaman ini.
+    let cx = 935, fy = Train.clampPlatformY(cx, feetY), stuck = 0;
+    while (stuck <= 10 && cx > Train.platformLeftX(fy) + 1) {
+      const r = Train.resolveStation(cx - 3, feetY, cx, fy, 12);
+      assert.ok(!Train.insideStationSolid(r.cx, r.feetY, 12));
+      stuck = Math.abs(r.cx - cx) < 0.001 ? stuck + 1 : 0;
+      cx = r.cx; fy = r.feetY;
+    }
+    const atWall = cx <= Train.platformLeftX(fy) + 1.5;
+    const atSolid = Train.STATION_SOLIDS.some(b =>
+      fy >= b.y0 && fy <= b.y1 && Math.abs(cx - (b.x1 + 12)) < 1.5);
+    assert.ok(atWall || atSolid,
+      `feetY=${feetY} berhenti di tembok tak terlihat cx=${cx} fy=${fy}`);
+    if (!atWall) {
+      // Selalu ada jalan memutar: turun ke depan bangku, lalu ke dinding.
+      const around = simulate(cx, fy, 0, 3, (x, y) => y >= 440);
+      assert.ok(around.reached, `feetY=${feetY} tidak bisa memutar ke depan bangku`);
+      const toWall = simulate(around.cx, around.fy, -3, 0,
+        x => x <= Train.platformLeftX(440) + 1.5);
+      assert.ok(toWall.reached, `feetY=${feetY} tidak sampai dinding setelah memutar`);
+    }
+  }
+});
+
+test('grid peron: jalan kedalaman penuh di semua x kecuali garis kuning/benda asli', () => {
+  for (let x = 60; x <= 940; x += 40) {
+    const minY = Train.clampPlatformY(x, 0);
+    // Ke arah kamera (turun) selalu sampai kedalaman maksimum.
+    const down = simulate(x, minY, 0, 3, (cx, fy) => fy >= 501);
+    assert.ok(down.reached, `x=${x} tidak bisa turun ke depan (fy=${down.fy})`);
+    // Menjauh (naik) sampai batas garis kuning, atau berhenti tepat di
+    // tepi depan benda asli (bangku di x kecil).
+    const up = simulate(x, 502, 0, -3, (cx, fy) => fy <= minY + 1.5);
+    if (!up.reached) {
+      const atSolid = Train.STATION_SOLIDS.some(b =>
+        x + 12 > b.x0 && x - 12 < b.x1 && Math.abs(up.fy - (b.y1 + 0.5)) < 1.5);
+      assert.ok(atSolid, `x=${x} berhenti naik di tembok tak terlihat fy=${up.fy}`);
+      // Jalan memutar: geser kanan melewati benda, lalu naik penuh.
+      const side = simulate(up.cx, up.fy, 3, 0, cx => cx >= 140);
+      const upAgain = simulate(side.cx, side.fy, 0, -3, (cx, fy) => fy <= 349.5);
+      assert.ok(upAgain.reached, `x=${x} tidak bisa naik setelah memutar bangku`);
+    }
+    // Di x >= 140 (di kanan bangku/sampah) kedalaman selalu penuh.
+    if (x >= 140) assert.ok(up.reached, `x=${x} kedalaman terhalang fy=${up.fy} minY=${minY}`);
+  }
+});
+
+test('tabrakan diagonal meluncur menyusuri benda, tidak pernah macet dua sumbu', () => {
+  // Diagonal kiri-bawah menabrak sisi kaki bangku: x berhenti di tepi
+  // bangku tapi kedalaman terus jalan, lalu x lanjut lagi di depan bangku.
+  const diag = simulate(170, 372, -3, 2, (cx, fy) => cx <= Train.platformLeftX(fy) + 1.5);
+  assert.ok(diag.reached, `diagonal bangku berhenti di cx=${diag.cx} fy=${diag.fy}`);
+  assert.equal(diag.maxStuck, 0);
+  // Diagonal kiri-atas menyusuri garis kuning dari ujung kanan jauh.
+  const diagUp = simulate(935, 348, -3, -2, cx => cx <= 140);
+  assert.ok(diagUp.reached, `diagonal garis kuning berhenti di cx=${diagUp.cx} fy=${diagUp.fy}`);
+  assert.equal(diagUp.maxStuck, 0);
+  // Diagonal kanan-atas menabrak sudut dudukan bangku lalu meluncur lewat.
+  const corner = simulate(60, 430, 2, -3, (cx, fy) => fy <= 349.5);
+  assert.ok(corner.reached, `diagonal sudut bangku berhenti di cx=${corner.cx} fy=${corner.fy}`);
+  assert.equal(corner.maxStuck, 0);
 });
 
 
