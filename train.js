@@ -166,13 +166,60 @@
     return Math.max(minY, Math.min(PLATFORM_MAX_Y, feetY));
   };
   // Skala sprite pemain menurut kedalaman: jauh lebih kecil, dekat lebih besar.
-  const platformScale = feetY => Math.max(0.72, Math.min(1.18, feetY / PLATFORM_DEFAULT_Y));
+  // Rentang dibatasi sempit supaya perubahan ukuran tidak terasa melompat.
+  const platformScale = feetY => Math.max(0.78, Math.min(1.14, feetY / PLATFORM_DEFAULT_Y));
+
+  // Lompat di peron diskala kedalaman: kecepatan awal dan gravitasi sama-sama
+  // dikali platformScale, jadi tinggi puncak (px layar) sebanding ukuran
+  // karakter. Tanpa ini karakter jauh yang kecil terbang setinggi karakter
+  // dekat (bug v83: melesat sampai ke belakang HUD).
+  const JUMP_VY = 690, JUMP_GRAVITY = 2200;
+  const jumpVelocity = feetY => -JUMP_VY * platformScale(feetY);
+  const jumpGravity = feetY => JUMP_GRAVITY * platformScale(feetY);
+  const jumpApex = feetY => (JUMP_VY * JUMP_VY) / (2 * JUMP_GRAVITY) * platformScale(feetY);
+
+  // Batas kiri area jalan mengikuti perspektif peron: jauh (kaki kecil)
+  // batasnya lebih ke kanan (di kanan bangku), dekat kamera boleh lebih kiri.
+  const platformLeftX = feetY => feetY <= 428 ? 130
+    : 130 - (Math.min(PLATFORM_MAX_Y, feetY) - 428) * (82 / (PLATFORM_MAX_Y - 428));
+  const PLATFORM_RIGHT_X = 940;
+
+  // Benda padat di peron (koordinat scene): bangku kiri, tiang-tiang peron.
+  // y0-y1 = rentang kedalaman kaki tempat benda itu menempati ruang; kaki
+  // lebih dekat kamera dari y1 berarti lewat di depan benda (boleh).
+  const STATION_SOLIDS = [
+    { x0: -10, x1: 88, y0: 328, y1: 428 },   // bangku kiri
+    { x0: 98, x1: 116, y0: 328, y1: 364 },   // tiang jauh kiri
+    { x0: 176, x1: 196, y0: 328, y1: 372 },  // tiang tengah-jauh
+    { x0: 296, x1: 320, y0: 328, y1: 388 },  // tiang tengah
+    { x0: 410, x1: 455, y0: 328, y1: 422 }   // tiang utama dekat rel
+  ];
+  // Selesaikan tabrakan pemain (cx = tengah kaki scene x, feetY = kedalaman)
+  // dengan benda padat + batas peron. Murni: mengembalikan posisi baru.
+  const resolveStation = (cx, feetY, oldCx, oldFeetY, footHW) => {
+    const hw = footHW || 12;
+    feetY = clampPlatformY(cx, feetY);
+    for (const b of STATION_SOLIDS) {
+      if (cx + hw <= b.x0 || cx - hw >= b.x1 || feetY < b.y0 || feetY > b.y1) continue;
+      if (oldCx + hw <= b.x0) cx = b.x0 - hw;
+      else if (oldCx - hw >= b.x1) cx = b.x1 + hw;
+      else if (oldFeetY > b.y1) feetY = b.y1 + 1;
+      else if (oldFeetY < b.y0) feetY = b.y0 - 1;
+      else cx = (cx - b.x0 < b.x1 - cx ? b.x0 - hw : b.x1 + hw);
+      feetY = clampPlatformY(cx, feetY);
+    }
+    cx = Math.max(platformLeftX(feetY), Math.min(PLATFORM_RIGHT_X, cx));
+    feetY = clampPlatformY(cx, feetY);
+    return { cx, feetY };
+  };
 
   return {
     START_S, EXIT_S, MAX_SPEED, ACCEL, BRAKE, JERK, DWELL_TIME, GONE_TIME,
     SPRITE_W, SPRITE_H, KEYS,
-    PLATFORM_MIN_Y, PLATFORM_MAX_Y, PLATFORM_DEFAULT_Y,
+    PLATFORM_MIN_Y, PLATFORM_MAX_Y, PLATFORM_DEFAULT_Y, PLATFORM_RIGHT_X,
+    JUMP_VY, JUMP_GRAVITY, STATION_SOLIDS,
     project, pose, createTrain, step, reset,
-    yellowLineY, clampPlatformY, platformScale
+    yellowLineY, clampPlatformY, platformScale,
+    jumpVelocity, jumpGravity, jumpApex, platformLeftX, resolveStation
   };
 });

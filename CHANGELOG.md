@@ -136,3 +136,13 @@
 
 ## Tes
 - Tes `train.test.js` bertambah 2: kedatangan mulai mungil dari jauh di kiri dan membesar terus, serta area jalan peron yang tidak pernah menyeberangi garis kuning. Total 47 tes lulus.
+
+# Our City Days — v84
+
+## Diperbaiki
+- Lompat di peron Stasiun Kota kini diskala kedalaman: karakter yang jauh (kecil) lompat lebih rendah di layar, karakter dekat kamera lompat lebih tinggi, dan mendarat di kedalaman yang sama. Sebelumnya tinggi lompat tetap, jadi karakter jauh melesat absurd sampai ke belakang HUD. Gerak mendekat/menjauh juga diperhalus supaya perubahan ukuran tidak terasa melompat.
+- Bangku kiri dan semua tiang peron kini benda padat yang konsisten di semua kedalaman, dan batas kiri area jalan mengikuti perspektif peron. Sebelumnya karakter bisa berdiri di dalam area bangku dan jalan sampai tepi ekstrem kiri di belakang HUD. Lewat di depan bangku/tiang (lebih dekat kamera) tetap bisa.
+- Bintik/tambalan di bodi bawah kereta dan jejak bintik di rel benar-benar dihilangkan. Sprite kereta direkonstruksi offline (skirt, garis merah, pintu, underframe, bogie) dan latar stasiun dibersihkan offline (inpaint area rel + muka peron jauh dicat ulang); keduanya ditanam sebagai data URI di `station-assets.js` karena push GitHub hanya menerima file teks. Perbaikan canvas runtime v83 yang tidak cukup bersih dihapus.
+
+## Tes
+- Tes `train.test.js` bertambah 2: puncak lompat sebanding skala kedalaman (simulasi fisika), dan bangku/tiang tidak bisa ditembus di kedalaman mana pun (simulasi jalan) sementara lewat di depannya tetap bisa. Total 49 tes lulus.

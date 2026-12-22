@@ -119,3 +119,60 @@ test('area jalan peron: kaki tidak pernah menyeberangi garis kuning', () => {
   assert.equal(Train.platformScale(Train.PLATFORM_DEFAULT_Y), 1);
   assert.ok(Train.platformScale(500) > 1.1);
 });
+
+test('lompat di peron diskala kedalaman: puncak sebanding ukuran karakter', () => {
+  for (const feetY of [Train.PLATFORM_MIN_Y, 380, Train.PLATFORM_DEFAULT_Y, Train.PLATFORM_MAX_Y]) {
+    // Simulasi fisika lompat seperti di game.js.
+    let vy = Train.jumpVelocity(feetY), y = 0, apex = 0;
+    for (let i = 0; i < 60 * 3 && (i === 0 || y < 0); i++) {
+      vy += Train.jumpGravity(feetY) * DT;
+      y += vy * DT;
+      apex = Math.max(apex, -y);
+    }
+    const expected = Train.jumpApex(feetY);
+    assert.ok(Math.abs(apex - expected) < 8, `feetY=${feetY} puncak ${apex} vs ${expected}`);
+    // Puncak tidak pernah melebihi tinggi karakter di kedalaman itu (150 * skala).
+    assert.ok(apex < 150 * Train.platformScale(feetY), `feetY=${feetY} lompat terlalu tinggi`);
+  }
+  // Karakter jauh (kecil) lompat lebih rendah di layar daripada karakter dekat.
+  assert.ok(Train.jumpApex(Train.PLATFORM_MIN_Y) < Train.jumpApex(Train.PLATFORM_DEFAULT_Y));
+  assert.ok(Train.jumpApex(Train.PLATFORM_MAX_Y) > Train.jumpApex(Train.PLATFORM_DEFAULT_Y));
+});
+
+test('benda padat peron: bangku dan tiang tidak bisa ditembus di kedalaman mana pun', () => {
+  // Simulasi jalan horizontal menembus tiap benda di berbagai kedalaman.
+  for (const b of Train.STATION_SOLIDS) {
+    for (const feetY of [b.y0 + 2, (b.y0 + b.y1) / 2, b.y1 - 2]) {
+      let cx = b.x0 - 60, fy = Train.clampPlatformY(cx, feetY);
+      for (let i = 0; i < 200; i++) {
+        const oldCx = cx, oldFy = fy;
+        cx += 3; // jalan ke kanan menembus benda
+        const r = Train.resolveStation(cx, fy, oldCx, oldFy, 12);
+        cx = r.cx; fy = r.feetY;
+        const inside = cx + 12 > b.x0 && cx - 12 < b.x1 && fy >= b.y0 && fy <= b.y1;
+        assert.ok(!inside, `tembus benda x${b.x0}-${b.x1} di cx=${cx} fy=${fy}`);
+      }
+    }
+    // Lewat di depan benda (kaki lebih dekat kamera dari y1) tetap boleh.
+    const frontY = Math.min(Train.PLATFORM_MAX_Y, b.y1 + 30);
+    if (frontY > b.y1) {
+      let cx = b.x0 - 60, fy = frontY, crossed = false;
+      for (let i = 0; i < 200; i++) {
+        const oldCx = cx;
+        cx += 3;
+        const r = Train.resolveStation(cx, fy, oldCx, fy, 12);
+        cx = r.cx; fy = r.feetY;
+        if (cx > b.x1 + 12) crossed = true;
+      }
+      assert.ok(crossed, `tidak bisa lewat di depan benda x${b.x0}-${b.x1}`);
+    }
+  }
+  // Batas kiri peron: tidak bisa ke tepi ekstrem di belakang bangku/HUD.
+  for (const feetY of [348, 400, 440, 502]) {
+    const r = Train.resolveStation(-500, feetY, -500, feetY, 12);
+    assert.ok(r.cx >= Train.platformLeftX(r.feetY), `cx=${r.cx} terlalu kiri di feetY=${feetY}`);
+    assert.ok(r.cx >= 48);
+  }
+  // Batas kanan tetap di peron.
+  assert.ok(Train.resolveStation(2000, 480, 2000, 480, 12).cx <= Train.PLATFORM_RIGHT_X);
+});

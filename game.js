@@ -133,6 +133,13 @@
   Object.assign(FILES, { station: 'assets/stasiun.jpg' });
   // Satu sprite kereta saja; gerakannya dihitung sistem fisika di train.js.
   Object.assign(FILES, { strain: 'assets/stasiun-kereta/57.webp' });
+  // v84: pakai aset stasiun versi bersih yang ditanam di station-assets.js
+  // (bodi bawah sprite asli berlubang dan latar berbintik; perbaikan runtime
+  // v83 tidak cukup bersih, dan push GitHub tidak bisa mengirim biner).
+  if (typeof StationAssets !== 'undefined') {
+    FILES.station = StationAssets.bg;
+    FILES.strain = StationAssets.train;
+  }
   Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png', rain_m: 'assets/rain-npc-boy.png' });
   // NPC payung yang berjalan: 8 frame dari video umbrella walk (latar transparan). Dipakai saat moving.
   for (let n = 1; n <= 8; n++) FILES['rain_w' + n] = 'assets/rain-npc-walk_' + n + '.png';
@@ -189,8 +196,8 @@
   const animOf = st => (charSel === 'boy' && ANIM_BOY[st]) || ANIM[st] || ANIM.idle;
   function frameIdx(A) {
     const n = A.frames.length;
-    if (A.byVy === 'up') return clamp(Math.floor(clamp((P.vy + 690) / 690, 0, 0.999) * n), 0, n - 1);
-    if (A.byVy === 'down') return clamp(Math.floor(clamp(P.vy / 700, 0, 0.999) * n), 0, n - 1);
+    if (A.byVy === 'up') { const jv = 690 * (P.jumpScale || 1); return clamp(Math.floor(clamp((P.vy + jv) / jv, 0, 0.999) * n), 0, n - 1); }
+    if (A.byVy === 'down') return clamp(Math.floor(clamp(P.vy / (700 * (P.jumpScale || 1)), 0, 0.999) * n), 0, n - 1);
     if (A.once) return Math.min(P.frame, n - 1);
     return P.frame % n;
   }
@@ -280,7 +287,7 @@
   };
   let rainLvl = 0, cloudLvl = 0;
   const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
-              landT: 0, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false, exhausted: false };
+              landT: 0, jumpScale: 1, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false, exhausted: false };
   const NPC = NpcLife.createNpc(NpcLife.NPC_DEFS[0], W, time, G.day);
   const RAIN_WALKERS = NpcLife.createWalkers(W);
   const req = { jump: 0, int: 0 };
@@ -2010,23 +2017,31 @@
       // menjauh, bukan jongkok; jongkok tetap berlaku di lokasi lain.
       const depthDir = atStation && !frozen && P.ground
         ? (held('crouch') ? 1 : 0) - (held('up') ? 1 : 0) : 0;
-      stDepthVel = depthDir * 95;
+      // Kecepatan kedalaman mendekati target bertahap supaya perubahan
+      // ukuran/posisi tidak terasa melompat (pop) saat mulai/berhenti.
+      const depthTarget = depthDir * 95 * (held('run') && P.stam > 0 && !weak && !P.exhausted ? 1.9 : 1);
+      stDepthVel += clamp(depthTarget - stDepthVel, -520 * dt, 520 * dt);
       P.crouch = !atStation && !frozen && held('crouch') && P.ground;
       // Lemas karena lapar/haus (vitals) atau stamina habis. Stamina habis dicabut saat bar penuh lagi.
       const lemas = weak || P.exhausted;
       const running = held('run') && P.stam > 0 && (dir !== 0 || stDepthVel !== 0) && !P.crouch && !lemas;
       const depthScale = picLoc === 'stasiun' ? Train.platformScale(stY) : 1;
       P.vx = dir * (P.crouch ? 55 : running ? 320 : lemas ? 105 : 170) * depthScale;
-      if (running && stDepthVel) stDepthVel *= 1.9;
       if (dir) P.face = dir;
       P.stam = running ? Math.max(0, P.stam - 38 * dt) : Math.min(100, P.stam + 22 * dt);
       if (P.stam <= 0) P.exhausted = true;
       else if (P.stam >= 100) P.exhausted = false;
-      if (req.jump && P.ground && !P.crouch && !frozen && !lemas) { P.vy = -690; P.ground = false; }
+      if (req.jump && P.ground && !P.crouch && !frozen && !lemas) {
+        // Di peron tinggi lompat diskala kedalaman (karakter jauh lebih kecil,
+        // lompatnya juga lebih rendah di layar), mendarat di kedalaman sama.
+        P.jumpScale = picLoc === 'stasiun' ? Train.platformScale(stY) : 1;
+        P.vy = picLoc === 'stasiun' ? Train.jumpVelocity(stY) : -690;
+        P.ground = false;
+      }
     }
     req.jump = 0;
 
-    P.vy += 2200 * dt;
+    P.vy += (picLoc === 'stasiun' && !P.ground ? Train.jumpGravity(stY) : 2200) * dt;
     const prevFeet = P.y + P.h;
     P.y += P.vy * dt;
     const lo = inStore ? 100 : inRoom ? roomLeft() + 20 : inPic() ? festLeft() + 20 : 0;
@@ -2146,98 +2161,16 @@
     g.restore();
   }
 
-  // Benda padat di peron: tiang (scene x 418-447, alas kaki sekitar y 365)
-  // dan bangku kiri (x 0-72). Pemain yang kakinya jauh di depan benda
-  // (stY besar, dekat kamera) bisa lewat di depannya; yang sejajar kedalamannya
-  // terhalang. Koordinat benda dalam scene 960x540.
-  const STATION_SOLIDS = [
-    { x0: 412, x1: 453, y0: 338, y1: 418 },
-    { x0: -10, x1: 74, y0: 338, y1: 412 }
-  ];
+  // Benda padat + batas peron dihitung train.js (murni, dites di Node):
+  // bangku kiri dan tiang-tiang solid di kedalaman tempat mereka berada,
+  // lewat di depannya (kaki lebih dekat kamera) tetap boleh.
   function resolveStationSolids(oldX, oldStY) {
     const sx = festWidth() / 960;
-    let cx = (P.x + P.w / 2 - festLeft()) / sx;
-    const hw = FOOT_HW;
-    for (const b of STATION_SOLIDS) {
-      if (cx + hw <= b.x0 || cx - hw >= b.x1 || stY < b.y0 || stY > b.y1) continue;
-      const oldCx = (oldX + P.w / 2 - festLeft()) / sx;
-      if (oldCx + hw <= b.x0) cx = b.x0 - hw;
-      else if (oldCx - hw >= b.x1) cx = b.x1 + hw;
-      else if (oldStY > b.y1) stY = b.y1 + 1;
-      else if (oldStY < b.y0) stY = b.y0 - 1;
-      else cx = (cx - b.x0 < b.x1 - cx ? b.x0 - hw : b.x1 + hw);
-      stY = Train.clampPlatformY(cx, stY);
-    }
-    P.x = festLeft() + cx * sx - P.w / 2;
-  }
-
-
-  // Perbaikan aset stasiun di runtime (sekali saja):
-  // 1) Sprite kereta hasil potongan frame video berlubang di skirt/bogie;
-  //    lubang transparan di siluet bawah bodi diisi gradasi skirt->underframe.
-  // 2) Latar stasiun berbintik hitam di area rel (sisa penghapusan kereta);
-  //    area itu diganti versi blur-nya sendiri supaya bersih.
-  let stationAssetsFixed = false;
-  function fixStationAssets() {
-    if (stationAssetsFixed || !IMG.strain || !IMG.station) return;
-    stationAssetsFixed = true;
-    try {
-      const im = IMG.strain, c = document.createElement('canvas');
-      c.width = im.naturalWidth; c.height = im.naturalHeight;
-      const x2 = c.getContext('2d');
-      x2.drawImage(im, 0, 0);
-      const data = x2.getImageData(0, 0, c.width, c.height), px = data.data;
-      // Siluet bawah bodi dalam koordinat sprite 517x230.
-      const top = [[2,132],[90,134],[170,140],[260,147],[350,158],[440,175],[505,195],[516,204]];
-      const bot = [[516,228],[440,216],[350,200],[260,190],[170,184],[90,178],[2,172]];
-      const edgeY = (pts, x) => {
-        for (let i = 0; i < pts.length - 1; i++) {
-          const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
-          if ((x >= x0 && x <= x1) || (x >= x1 && x <= x0))
-            return y0 + (y1 - y0) * (x1 === x0 ? 0 : (x - x0) / (x1 - x0));
-        }
-        return pts[pts.length - 1][1];
-      };
-      const botAsc = [...bot].reverse();
-      for (let x = 0; x < c.width; x++) {
-        const y0 = edgeY(top, x), y1 = edgeY(botAsc, x);
-        for (let y = Math.ceil(y0); y <= y1; y++) {
-          const i = (y * c.width + x) * 4;
-          if (px[i + 3] > 10) continue;
-          const t = (y - y0) / Math.max(1, y1 - y0);
-          let r, gg, b;
-          if (t < 0.38) { const k = 1 - t * 0.28; r = 196 * k; gg = 204 * k; b = 213 * k; }
-          else {
-            const k = Math.min(1, (t - 0.38) / 0.45);
-            r = 128 + (58 - 128) * k; gg = 136 + (64 - 136) * k; b = 146 + (74 - 146) * k;
-          }
-          if (Math.abs(t - 0.38) < 0.03) { r *= 0.72; gg *= 0.72; b *= 0.72; }
-          if (x % 72 < 2 && t < 0.6) { r *= 0.8; gg *= 0.8; b *= 0.8; }
-          px[i] = r; px[i + 1] = gg; px[i + 2] = b; px[i + 3] = 255;
-        }
-      }
-      x2.putImageData(data, 0, 0);
-      c.naturalWidth = c.width; c.naturalHeight = c.height;
-      IMG.strain = c;
-
-      const bg = IMG.station, bc = document.createElement('canvas');
-      bc.width = bg.naturalWidth; bc.height = bg.naturalHeight;
-      const bx = bc.getContext('2d');
-      bx.drawImage(bg, 0, 0);
-      const sx = bc.width / 960, sy = bc.height / 540;
-      bx.save();
-      bx.beginPath();
-      // Poligon area rel berbintik (scene coords): dari tepi peron jauh ke garis kuning.
-      bx.moveTo(360 * sx, 312 * sy); bx.lineTo(960 * sx, 327 * sy);
-      bx.lineTo(960 * sx, 444 * sy); bx.lineTo(420 * sx, 360 * sy);
-      bx.closePath(); bx.clip();
-      bx.filter = 'blur(3px)';
-      bx.globalAlpha = 0.92;
-      bx.drawImage(bg, 0, 0);
-      bx.restore();
-      bc.naturalWidth = bc.width; bc.naturalHeight = bc.height;
-      IMG.station = bc;
-    } catch (e) { /* aset asli tetap dipakai kalau canvas gagal */ }
+    const cx = (P.x + P.w / 2 - festLeft()) / sx;
+    const oldCx = (oldX + P.w / 2 - festLeft()) / sx;
+    const r = Train.resolveStation(cx, stY, oldCx, oldStY, FOOT_HW);
+    stY = r.feetY;
+    P.x = festLeft() + r.cx * sx - P.w / 2;
   }
 
   // Kereta di Stasiun Kota. Gerakannya dihitung train.js (fisika di sepanjang rel
@@ -2253,12 +2186,15 @@
     const x = left + p.x * sx, y = p.y, w = p.w * sx, h = p.h;
     // Bayangan kontak di bawah bogie supaya kereta terasa menapak di rel.
     g.save();
-    g.strokeStyle = 'rgba(15,25,45,.16)';
+    g.strokeStyle = 'rgba(15,25,45,.10)';
     g.lineWidth = Math.max(2, 4 * p.scale);
     g.lineCap = 'round';
     g.beginPath();
-    g.moveTo(left + (p.x + 0.08 * p.w) * sx, y + 0.745 * h + 3);
-    g.lineTo(left + (p.x + 0.96 * p.w) * sx, y + 0.99 * h + 3);
+    // Dua segmen pendek di bawah bogie saja, bukan garis panjang di peron.
+    g.moveTo(left + (p.x + 0.10 * p.w) * sx, y + 0.76 * h + 3);
+    g.lineTo(left + (p.x + 0.42 * p.w) * sx, y + 0.86 * h + 3);
+    g.moveTo(left + (p.x + 0.62 * p.w) * sx, y + 0.92 * h + 3);
+    g.lineTo(left + (p.x + 0.94 * p.w) * sx, y + 0.99 * h + 3);
     g.stroke();
     g.restore();
     // Muncul halus dari kejauhan, tidak pop-in.
@@ -2279,11 +2215,13 @@
     g.clip();
     g.drawImage(bg, left, 0, festWidth(), H);
     g.restore();
-    // Oklusi tiang peron (scene x 418-447, y 105-365): kereta lewat di belakang tiang.
+    // Oklusi tiang peron (scene x 422-445, y 105-352): kereta lewat di
+    // belakang tiang. Irisan dipersempit supaya lantai terang di sisi alas
+    // tiang tidak ikut tergambar sebagai tambalan.
     g.drawImage(bg,
-      418 / 960 * bg.naturalWidth, 105 / 540 * bg.naturalHeight,
-      29 / 960 * bg.naturalWidth, 260 / 540 * bg.naturalHeight,
-      left + 418 * sx, 105, 29 * sx, 260);
+      422 / 960 * bg.naturalWidth, 105 / 540 * bg.naturalHeight,
+      23 / 960 * bg.naturalWidth, 247 / 540 * bg.naturalHeight,
+      left + 422 * sx, 105, 23 * sx, 247);
   }
 
   function render() {
@@ -2293,7 +2231,6 @@
     g.setTransform(S, 0, 0, S, -cam * S, 0);
 
     if (inPic()) {
-      if (picLoc === 'stasiun') fixStationAssets();
       drawSceneImg(PIC_IMG[picLoc], festLeft(), festWidth());
       if (picLoc === 'fest') {
         for (const key of Object.keys(FEST_NPC_X)) {
