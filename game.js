@@ -1402,7 +1402,7 @@
     txt('phone-money', rupiah(G.money));
   }
   function showPhonePage(name) {
-    if (name === 'admin' && !adminState.isAdmin) name = 'home';
+    if (name === 'admin' && !adminState.isAdmin && adminState.ready) name = 'home';
     phonePage = name;
     const pages = { home: 'phone-home', quest: 'phone-quest', chat: 'phone-chat', portal: 'phone-portal', date: 'phone-search', admin: 'phone-admin', rank: 'phone-rank', reward: 'phone-reward' };
     for (const k in pages) $(pages[k]).hidden = k !== name;
@@ -1423,9 +1423,11 @@
   // dengan anggun: panel admin memakai jalur Firestore langsung yang lama,
   // fitur pemain menampilkan catatan "belum aktif". Tanpa polling berulang.
   const BACKEND_OFF_MSG = 'Fitur ini aktif setelah backend dinyalakan admin.';
-  const isBackendOff = err => !!err && (err.status === 503 || err.status === 0 ||
-    err.code === 'backend_not_configured' || err.code === 'network_error' ||
-    err.code === 'backend_unavailable');
+  const PanelLogic = window.AdminPanelLogic || null;
+  const isBackendOff = err => PanelLogic ? PanelLogic.isBackendOffError(err)
+    : !!err && (err.status === 503 || err.status === 0 ||
+      err.code === 'backend_not_configured' || err.code === 'network_error' ||
+      err.code === 'backend_unavailable');
   const errMsg = (err, fallback) => (err && err.message) ? err.message : fallback;
   const num0 = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? n : 0; };
   async function backendCall(method, path, body, opts) {
@@ -1468,7 +1470,11 @@
   let adminState = { isAdmin: false, email: '', name: '', uid: null };
   let adminUsers = [];
   let adminLoading = false;
-  let adminMode = 'unknown'; // 'backend' | 'direct' (fallback Firestore)
+  let adminGen = 0; // generasi muat: hasil lama tidak menimpa yang baru
+  // 'checking' | 'backend' | 'direct' | 'error' | 'login-needed' (v94:
+  // banner tidak boleh macet di checking setelah fetch selesai/gagal)
+  let adminMode = 'checking';
+  let adminModeMsg = '';
   let adminStats = null;
   let adminCodes = null;
   let adminTab = 'pengguna';
@@ -1488,11 +1494,22 @@
     if (sc) sc.scrollTop = 0;
   }
   function applyAdminState(state) {
+    const prev = adminState;
     adminState = state || adminState;
     $('app-admin').hidden = !adminState.isAdmin;
     txt('admin-email', adminState.email || '-');
-    if (!adminState.isAdmin && phonePage === 'admin') showPhonePage('home');
     if (adminState.ready) checkAnnouncement();
+    // Panel sedang terbuka dan identitas auth berubah (login selesai /
+    // ganti akun): muat ulang sendiri, tanpa tutup-buka panel. Bila
+    // ternyata bukan admin, renderAdmin menampilkan login-needed —
+    // panel tidak ditendang ke home di tengah jalan.
+    const panelOpen = phoneOpen && phonePage === 'admin';
+    const reload = PanelLogic
+      ? PanelLogic.shouldReloadOnAuthChange(prev, adminState, panelOpen)
+      : (panelOpen && adminState.isAdmin && prev.uid !== adminState.uid);
+    if (reload) renderAdmin(true);
+    else if (panelOpen && adminState.ready && !adminState.isAdmin &&
+             (prev.isAdmin || prev.uid !== adminState.uid)) renderAdmin(true);
   }
   window.addEventListener('admin-state', e => applyAdminState(e.detail));
   if (window.adminState) applyAdminState(window.adminState);
@@ -1508,20 +1525,33 @@
     updatedAt: num0(u && u.updatedAt)
   });
 
+  function setAdminMode(mode, msg) {
+    adminMode = mode;
+    adminModeMsg = msg || '';
+    renderAdminMode();
+  }
   function renderAdminMode() {
     const el = $('admin-mode');
     el.hidden = false; // banner status selalu terlihat tanpa scroll
     el.classList.toggle('is-backend', adminMode === 'backend');
     el.classList.toggle('is-direct', adminMode === 'direct');
-    el.classList.toggle('is-checking', adminMode !== 'backend' && adminMode !== 'direct');
-    if (adminMode === 'direct') {
+    el.classList.toggle('is-error', adminMode === 'error' || adminMode === 'login-needed');
+    el.classList.toggle('is-checking', adminMode === 'checking');
+    if (adminModeMsg) {
+      el.textContent = adminModeMsg;
+    } else if (adminMode === 'direct') {
       el.textContent = 'Mode langsung (backend belum aktif) — daftar & saldo lewat Firestore. Statistik, pengumuman, kode redeem, ban, dan reset save butuh backend.';
     } else if (adminMode === 'backend') {
       el.textContent = 'Terhubung ke backend ✓';
+    } else if (adminMode === 'login-needed') {
+      el.textContent = 'Silakan login Google sebagai admin dulu, lalu buka panel ini lagi.';
+    } else if (adminMode === 'error') {
+      el.textContent = 'Gagal memuat data admin. Tap Muat ulang untuk coba lagi.';
     } else {
       el.textContent = 'Memeriksa koneksi backend…';
     }
-    const off = adminMode === 'direct';
+    // Kontrol khusus backend hanya aktif saat benar-benar terhubung.
+    const off = adminMode !== 'backend';
     for (const id of ['ann-text', 'ann-post', 'ann-clear', 'code-new',
       'code-amount', 'code-max', 'code-create']) $(id).disabled = off;
   }
@@ -1536,10 +1566,10 @@
     renderAdminMode();
     const statsBox = $('admin-stats-body');
     const auditBox = $('admin-audit');
-    if (adminMode === 'direct') {
-      statsBox.innerHTML = '<div class="admin-note">Statistik aktif setelah backend dinyalakan.</div>';
-      auditBox.innerHTML = '<div class="admin-note">Log aktivitas aktif setelah backend dinyalakan.</div>';
-      $('code-list').innerHTML = '<div class="admin-note">Kode redeem aktif setelah backend dinyalakan.</div>';
+    if (adminMode !== 'backend') {
+      statsBox.innerHTML = '<div class="admin-note">Statistik aktif setelah backend terhubung.</div>';
+      auditBox.innerHTML = '<div class="admin-note">Log aktivitas aktif setelah backend terhubung.</div>';
+      $('code-list').innerHTML = '<div class="admin-note">Kode redeem aktif setelah backend terhubung.</div>';
       return;
     }
     if (adminStats === false) {
@@ -1649,39 +1679,122 @@
       : u);
   }
 
-  async function renderAdmin(refresh) {
-    if (!adminState.isAdmin) return;
+  // Pesan error di daftar user selalu dengan jalan keluar: coba lagi
+  // (backend) atau mode langsung (Firestore) — tidak pernah buntu.
+  function renderAdminError(msg, showDirect) {
+    $('admin-list').innerHTML = '<div class="admin-msg">' + esc(msg) + '</div>' +
+      '<div class="au-row" style="justify-content:center;gap:8px;margin-top:8px">' +
+      '<button class="au-btn au-add" type="button" data-admin-action="retry">↻ Coba lagi</button>' +
+      (showDirect
+        ? '<button class="au-btn2" type="button" data-admin-action="direct">Pakai mode langsung</button>'
+        : '') +
+      '</div>';
+  }
+
+  async function loadAdminDirect(gen) {
+    adminStats = null; adminCodes = null;
+    adminUsers = patchSelfIdentity((await window.adminApi.listUsers()).map(normAdminUser));
+    if (gen !== adminGen) return false;
+    setAdminMode('direct',
+      'Mode langsung (backend tidak terjangkau) — daftar & saldo lewat Firestore. Statistik, pengumuman, kode redeem, ban, dan reset save butuh backend.');
+    renderAdminExtras();
+    renderAdminList();
+    return true;
+  }
+
+  async function renderAdmin(refresh, forceDirect) {
     txt('admin-email', adminState.email || '-');
-    renderAdminMode(); // banner terlihat sejak panel dibuka
-    if (!refresh) { renderAdminList(); return; }
-    if (adminLoading) return;
+    if (!refresh) {
+      renderAdminMode();
+      // State error/login-needed: jangan timpa pesan + tombol coba lagi
+      // hanya karena kolom pencarian disentuh.
+      if (adminMode !== 'error' && adminMode !== 'login-needed') renderAdminList();
+      return;
+    }
+    // Muat ulang selalu bisa dari state apa pun: panggilan baru
+    // menggantikan yang lama (generasi), hasil lama dibuang.
+    const gen = ++adminGen;
     adminLoading = true;
     $('admin-refresh').disabled = true;
+    setAdminMode('checking');
     $('admin-list').innerHTML = '<div class="admin-msg">Memuat daftar user...</div>';
     try {
+      // Tunggu pemulihan sesi (maks ~8 dtk) sebelum memutuskan apa pun:
+      // panel yang dibuka sesaat setelah refresh tidak boleh menyimpulkan
+      // "belum login" dari sesi yang masih dimuat.
+      if (typeof window.waitForAuthRestore === 'function') {
+        await window.waitForAuthRestore(8000);
+      }
+      if (gen !== adminGen) return;
+      if (window.adminState) adminState = window.adminState;
+      txt('admin-email', adminState.email || '-');
+      const decision = PanelLogic
+        ? PanelLogic.decidePanelLoad(adminState)
+        : (adminState.isAdmin ? 'fetch' : 'login-needed');
+      if (decision === 'login-needed') {
+        // Benar-benar tidak ada user Google admin setelah pemulihan.
+        const st = PanelLogic ? PanelLogic.loginNeededState()
+          : { mode: 'login-needed', banner: 'Silakan login Google sebagai admin dulu, lalu buka panel ini lagi.' };
+        adminUsers = [];
+        setAdminMode(st.mode, st.banner);
+        renderAdminExtras();
+        renderAdminError(st.banner, false);
+        return;
+      }
+      if (forceDirect) { await loadAdminDirect(gen); return; }
       try {
         const data = await backendCall('GET', '/api/admin/users');
+        if (gen !== adminGen) return;
         adminUsers = patchSelfIdentity(((data && data.users) || []).map(normAdminUser).filter(u => u.uid));
-        adminMode = 'backend';
+        const st = PanelLogic ? PanelLogic.panelStateForOutcome({ ok: true })
+          : { mode: 'backend', banner: 'Terhubung ke backend ✓' };
+        setAdminMode(st.mode, st.banner);
         renderAdminExtras();
         renderAdminList();
         loadAdminExtras();
       } catch (err) {
-        if (!isBackendOff(err)) throw err;
-        // Backend belum aktif: jalur lama langsung ke Firestore.
-        adminMode = 'direct';
-        adminStats = null; adminCodes = null;
-        adminUsers = patchSelfIdentity((await window.adminApi.listUsers()).map(normAdminUser));
+        if (gen !== adminGen) return;
+        const st = PanelLogic
+          ? PanelLogic.panelStateForOutcome({ ok: false, status: err && err.status, code: err && err.code })
+          : null;
+        if (isBackendOff(err)) {
+          // Backend belum aktif/tidak terjangkau: jalur Firestore lama.
+          try {
+            await loadAdminDirect(gen);
+          } catch (err2) {
+            if (gen !== adminGen) return;
+            adminUsers = [];
+            setAdminMode('error',
+              'Backend tidak terjangkau dan mode langsung juga gagal: ' +
+              errMsg(err2, 'gagal membaca data user.'));
+            renderAdminExtras();
+            renderAdminError(adminModeMsg, false);
+          }
+          return;
+        }
+        // 401/403/lainnya (401 sudah dicoba ulang dengan token segar di
+        // backendApi): banner menyebut alasannya + tombol coba lagi /
+        // mode langsung. Bukan "Silakan login dulu." mentah, dan banner
+        // tidak tertinggal di "Memeriksa koneksi backend…".
+        adminUsers = [];
+        setAdminMode(st ? st.mode : 'error',
+          st ? st.banner : ('Gagal memuat data admin: ' + errMsg(err, 'kesalahan tidak dikenal.')));
         renderAdminExtras();
-        renderAdminList();
+        renderAdminError(adminModeMsg, true);
       }
     } catch (err) {
+      if (gen !== adminGen) return;
       adminUsers = [];
-      $('admin-list').innerHTML = '<div class="admin-msg">' +
-        esc(errMsg(err, 'Gagal memuat daftar user.')) + '</div>';
+      setAdminMode('error', 'Gagal memuat daftar user: ' + errMsg(err, 'kesalahan tidak dikenal.'));
+      renderAdminExtras();
+      renderAdminError(adminModeMsg, true);
+    } finally {
+      if (gen === adminGen) {
+        adminLoading = false;
+        $('admin-refresh').disabled = false;
+        renderAdminMode(); // banner selalu state akhir, tidak pernah checking
+      }
     }
-    adminLoading = false;
-    $('admin-refresh').disabled = false;
   }
 
   const adminReason = () => $('admin-reason').value.trim().slice(0, 120);
@@ -1706,10 +1819,10 @@
         try {
           res = await backendCall('POST', '/api/admin/balance',
             { uid, delta, reason: adminReason() });
-          adminMode = 'backend';
+          setAdminMode('backend');
         } catch (err) {
           if (!isBackendOff(err)) throw err;
-          adminMode = 'direct'; // backend mati di tengah jalan: fallback
+          setAdminMode('direct'); // backend mati di tengah jalan: fallback
         }
       }
       if (!res) res = await window.adminApi.adjustBalance(uid, delta);
@@ -1742,7 +1855,7 @@
       toast(banned ? name + ' diblokir.' : 'Blokir ' + name + ' dibuka.');
       await renderAdmin(true);
     } catch (err) {
-      if (isBackendOff(err)) { adminMode = 'direct'; renderAdminExtras(); renderAdminList(); }
+      if (isBackendOff(err)) { setAdminMode('direct'); renderAdminExtras(); renderAdminList(); }
       toast(isBackendOff(err) ? BACKEND_OFF_MSG : errMsg(err, 'Gagal mengubah status blokir.'));
       btns.forEach(b => { b.disabled = false; });
     }
@@ -1769,7 +1882,7 @@
       }
       await renderAdmin(true);
     } catch (err) {
-      if (isBackendOff(err)) { adminMode = 'direct'; renderAdminExtras(); renderAdminList(); }
+      if (isBackendOff(err)) { setAdminMode('direct'); renderAdminExtras(); renderAdminList(); }
       toast(isBackendOff(err) ? BACKEND_OFF_MSG : errMsg(err, 'Gagal mereset save.'));
       btns.forEach(b => { b.disabled = false; });
     }
@@ -2610,6 +2723,8 @@
   $('admin-list').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
+    if (b.dataset.adminAction === 'retry') { renderAdmin(true); return; }
+    if (b.dataset.adminAction === 'direct') { renderAdmin(true, true); return; }
     const card = b.closest('.admin-user');
     if (!card) return;
     if (b.classList.contains('au-btn')) adminAdjust(card, Number(b.dataset.dir));

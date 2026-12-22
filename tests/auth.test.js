@@ -131,7 +131,7 @@ test('firebase.js: signInAnonymously hanya lewat ensureAnonymousGuest yang terja
 test('UI awal: "Memulihkan sesi…" nonaktif, bukan "Masuk Google"; auth-logic termuat', () => {
   assert.match(html, /id="btn-login"[^>]*disabled/);
   assert.match(html, /id="btn-login-text">Memulihkan sesi…</);
-  assert.ok(html.indexOf('auth-logic.js?v=93') > -1);
-  assert.ok(html.indexOf('auth-logic.js?v=93') < html.indexOf('firebase.js?v=93'));
-  assert.ok(!html.includes('?v=92'));
+  assert.ok(html.search(/auth-logic\.js\?v=\d+/) > -1);
+  assert.ok(html.search(/auth-logic\.js\?v=\d+/) < html.search(/firebase\.js\?v=\d+/));
+  assert.ok(!html.includes('?v=92') && !html.includes('?v=93'));
 });

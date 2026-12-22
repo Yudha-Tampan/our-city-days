@@ -85,6 +85,36 @@ let authRestored = false;
 let anonSignInPromise = null;
 let authReadyPromise = null;
 
+// Timeout untuk operasi auth/jaringan (v94): pemulihan sesi atau ambil
+// token yang menggantung (IndexedDB terblokir, jaringan macet) tidak
+// boleh membuat panel admin macet di "Memeriksa koneksi backend…".
+// withTimeout menolak dengan err.code 'timeout' setelah ms.
+function withTimeout(promise, ms, label) {
+  let timer = 0;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error((label || 'Operasi') + ' terlalu lama (timeout).');
+      err.code = 'timeout';
+      err.status = 0;
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([Promise.resolve(promise), timeout])
+    .finally(() => clearTimeout(timer));
+}
+
+// Tunggu pemulihan sesi awal, maksimal timeoutMs (default 8 dtk).
+// Mengembalikan true bila sesi sudah menetap, false bila timeout —
+// pemanggil tetap lanjut dengan currentUser yang ada, bukan menggantung.
+window.waitForAuthRestore = async (timeoutMs) => {
+  if (authRestored) return true;
+  const ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : 8000;
+  try {
+    if (authReadyPromise) await withTimeout(authReadyPromise, ms, 'Pemulihan sesi');
+  } catch (e) { /* timeout/gagal: lanjut dengan status saat ini */ }
+  return authRestored;
+};
+
 const isAdminUser = user =>
   !!user && !user.isAnonymous && !!AdminLogic && AdminLogic.isAdminEmail(user.email, ADMIN_EMAILS);
 
@@ -93,6 +123,7 @@ function emitAdminState() {
     // Belum ready selama sesi awal masih dipulihkan dan belum ada user:
     // game tidak boleh menyimpulkan "bukan admin / belum login" dari sini.
     ready: authRestored || !!currentUser,
+    restored: authRestored,
     isAdmin: isAdminUser(currentUser),
     email: currentUser && !currentUser.isAnonymous ? (currentUser.email || '') : '',
     name: currentUser && !currentUser.isAnonymous ? (currentUser.displayName || '') : '',
@@ -100,7 +131,7 @@ function emitAdminState() {
   };
   window.dispatchEvent(new CustomEvent('admin-state', { detail: window.adminState }));
 }
-window.adminState = { ready: false, isAdmin: false, email: '', name: '', uid: null };
+window.adminState = { ready: false, restored: false, isAdmin: false, email: '', name: '', uid: null };
 
 function setBanned(value) {
   const next = !!value;
@@ -118,52 +149,88 @@ window.banState = { banned: false, uid: null };
 // Error bertipe dengan .status, .code (data.error) dan .data. Backend yang
 // belum dikonfigurasi menjawab 503 { error: 'backend_not_configured' } —
 // pemanggil wajib fallback dengan anggun (lihat game.js).
-window.getIdToken = async () => {
-  // Tunggu pemulihan sesi selesai supaya token yang diambil token sesi
-  // Google hasil pemulihan, bukan kosong/anonim sesaat saat boot.
-  try { if (authReadyPromise) await authReadyPromise; } catch (e) { }
-  try { if (auth.authStateReady) await auth.authStateReady(); } catch (e) { }
+window.getIdToken = async (forceRefresh) => {
+  // Tunggu pemulihan sesi selesai (maks 8 dtk) supaya token yang diambil
+  // token sesi Google hasil pemulihan, bukan kosong/anonim sesaat saat
+  // boot — tapi jangan menggantung selamanya bila pemulihan macet.
+  await window.waitForAuthRestore(8000);
+  try {
+    if (auth.authStateReady) await withTimeout(auth.authStateReady(), 3000, 'Status auth');
+  } catch (e) { }
   const user = auth.currentUser || currentUser;
   if (!user) return null;
-  try { return await user.getIdToken(); } catch (e) { return null; }
+  try {
+    return await withTimeout(user.getIdToken(!!forceRefresh), 8000, 'Ambil token');
+  } catch (e) {
+    // Token cache bisa basi/rusak: coba sekali lagi dengan refresh paksa
+    // sebelum menyerah (dulu kegagalan ini membuat request terkirim tanpa
+    // token, backend menjawab 401 "Silakan login dulu.").
+    if (!forceRefresh) {
+      try {
+        return await withTimeout(user.getIdToken(true), 8000, 'Ambil token');
+      } catch (e2) { return null; }
+    }
+    return null;
+  }
 };
 
 window.backendApi = async (method, path, body, opts) => {
   const url = path.startsWith('/') ? path : '/' + path;
-  const headers = {};
-  if (!opts || opts.auth !== false) {
-    const token = await window.getIdToken();
+  const useAuth = !opts || opts.auth !== false;
+  // Satu percobaan fetch dengan token tertentu; timeout 12 dtk supaya
+  // jaringan macet berubah jadi network_error (fallback), bukan macet.
+  const attempt = async (token) => {
+    const headers = {};
     if (token) headers.Authorization = 'Bearer ' + token;
-  }
-  const init = { method: String(method || 'GET').toUpperCase(), headers };
-  if (body !== undefined && init.method !== 'GET' && init.method !== 'HEAD') {
-    headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(body || {});
-  }
-  let res;
+    const init = { method: String(method || 'GET').toUpperCase(), headers };
+    if (body !== undefined && init.method !== 'GET' && init.method !== 'HEAD') {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body || {});
+    }
+    let res;
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (ctrl) {
+        init.signal = ctrl.signal;
+        setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 12000);
+      }
+      res = await fetch(url, init);
+    } catch (e) {
+      const err = new Error('Tidak bisa terhubung ke server. Periksa koneksi internetmu.');
+      err.status = 0;
+      err.code = 'network_error';
+      err.data = null;
+      throw err;
+    }
+    let data = null;
+    try {
+      const text = await res.text();
+      data = text ? JSON.parse(text) : null;
+    } catch (e) { data = null; }
+    if (!res.ok) {
+      const err = new Error((data && data.message) || ('Server menjawab ' + res.status + '.'));
+      err.status = res.status;
+      err.code = (data && data.error) ||
+        (res.status === 503 ? 'backend_not_configured' : 'http_' + res.status);
+      err.data = data;
+      throw err;
+    }
+    return { status: res.status, data };
+  };
+  const token = useAuth ? await window.getIdToken(false) : null;
   try {
-    res = await fetch(url, init);
-  } catch (e) {
-    const err = new Error('Tidak bisa terhubung ke server. Periksa koneksi internetmu.');
-    err.status = 0;
-    err.code = 'network_error';
-    err.data = null;
-    throw err;
+    return await attempt(token);
+  } catch (err) {
+    // 401: token mungkin basi — refresh paksa dan coba SEKALI lagi.
+    const PanelLogic = window.AdminPanelLogic;
+    const retryable = PanelLogic
+      ? PanelLogic.shouldRetryWithFreshToken(err, false)
+      : (err && err.status === 401);
+    if (!useAuth || !retryable) throw err;
+    const fresh = await window.getIdToken(true);
+    if (!fresh || fresh === token) throw err;
+    return attempt(fresh);
   }
-  let data = null;
-  try {
-    const text = await res.text();
-    data = text ? JSON.parse(text) : null;
-  } catch (e) { data = null; }
-  if (!res.ok) {
-    const err = new Error((data && data.message) || ('Server menjawab ' + res.status + '.'));
-    err.status = res.status;
-    err.code = (data && data.error) ||
-      (res.status === 503 ? 'backend_not_configured' : 'http_' + res.status);
-    err.data = data;
-    throw err;
-  }
-  return { status: res.status, data };
 };
 
 function readLocal() {
@@ -380,12 +447,12 @@ function ensureAnonymousGuest() {
 async function initAuth() {
   paintRestoring();
   try {
-    await setPersistence(auth, browserLocalPersistence);
+    await withTimeout(setPersistence(auth, browserLocalPersistence), 5000, 'Persistence lokal');
   } catch (err) {
     console.warn('Memasang persistence lokal gagal.', err);
   }
   try {
-    await getRedirectResult(auth);
+    await withTimeout(getRedirectResult(auth), 8000, 'Hasil login redirect');
   } catch (err) {
     if (err && (err.code === 'auth/credential-already-in-use' ||
                 err.code === 'auth/account-exists-with-different-credential')) {
@@ -398,7 +465,7 @@ async function initAuth() {
     }
   }
   try {
-    if (auth.authStateReady) await auth.authStateReady();
+    if (auth.authStateReady) await withTimeout(auth.authStateReady(), 5000, 'Status auth awal');
   } catch (err) { /* status awal tetap dibaca dari currentUser di bawah */ }
   authRestored = true;
   const decision = AuthLogic.decideAuthAction({ restored: true, user: auth.currentUser });

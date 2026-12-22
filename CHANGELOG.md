@@ -257,3 +257,16 @@
 
 ## Tes
 - Tes baru `tests/auth.test.js` (11 tes: keputusan auth murni di `auth-logic.js` — belum restored selalu menunggu tanpa ajakan login, Google dipertahankan, tamu anonim dipertahankan, anonim hanya dibuat setelah restored dan tidak ada user; metode login link/sign-in/already; merge save termasuk save cloud Google menang saat pindah dari tamu; urutan boot persistence → redirect → authStateReady → anonim; `signInAnonymously` hanya lewat penjaga; UI awal "Memulihkan sesi…"). Seluruh 119 tes lulus.
+
+# Our City Days — v94
+
+## Diperbaiki
+- Panel admin tidak lagi macet di banner "Memeriksa koneksi backend…" dengan isi "Silakan login dulu." padahal email admin tampil di panel. Penyebabnya: request ke backend bisa terkirim tanpa token yang valid (pengambilan token gagal/menggantung tanpa timeout dan tanpa percobaan ulang), backend menjawab 401, dan jalur error panel hanya menampilkan pesan mentah server tanpa pernah memperbarui banner dari status "memeriksa".
+- Membuka panel admin kini menunggu pemulihan sesi selesai (maksimal ±8 detik) sebelum memutuskan apa pun; bila email admin sudah tampil, panel langsung memuat data. "Silakan login Google sebagai admin dulu" hanya muncul bila setelah pemulihan benar-benar tidak ada akun admin.
+- Pengambilan ID token diberi timeout dan dicoba ulang sekali dengan refresh paksa bila gagal; request backend yang menjawab 401 juga dicoba ulang sekali dengan token segar. Fetch backend diberi timeout 12 detik supaya jaringan macet berubah jadi fallback, bukan macet.
+- Banner status panel selalu berakhir di state yang jelas: hijau "Terhubung ke backend ✓", kuning mode langsung (backend 503/tidak terjangkau, daftar & saldo lewat Firestore), atau merah berisi alasan kegagalan (mis. 401/403) dengan tombol "Coba lagi" dan "Pakai mode langsung". Tombol Muat ulang bisa dipakai dari state apa pun, termasuk saat muatan sebelumnya belum selesai.
+- Bila login selesai/ganti akun saat panel admin sedang terbuka, panel memuat ulang datanya sendiri tanpa perlu ditutup-dibuka.
+- Cache-busting dinaikkan ke `?v=94` untuk semua script dan `style.css`.
+
+## Tes
+- Tes baru `tests/admin-panel.test.js` (13 tes: state machine panel di `admin-panel-logic.js` — email admin selalu fetch, belum ready menunggu, bukan admin login-needed; outcome sukses/503/network/timeout/401/403/500 selalu berakhir di state akhir bukan "checking"; reload saat identitas auth berubah; retry token segar hanya sekali untuk 401; pemeriksaan struktural game.js/firebase.js/index.html). Seluruh 132 tes lulus.

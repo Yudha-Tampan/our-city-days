@@ -1482,6 +1482,8 @@ html.kb-open.kb-tight #phone-chat .bubble{line-height:12px}
 #phone-admin .admin-mode{flex:none}
 #phone-admin .admin-mode.is-backend{background:rgba(220,255,233,.95);color:#14532d;border-color:rgba(74,222,128,.85)}
 #phone-admin .admin-mode.is-checking{background:rgba(255,255,255,.9);color:#3b2a8c;border-color:rgba(180,139,255,.7)}
+#phone-admin .admin-mode.is-direct{background:rgba(254,249,195,.95);color:#713f12;border-color:rgba(250,204,21,.85)}
+#phone-admin .admin-mode.is-error{background:rgba(254,226,226,.96);color:#7f1d1d;border-color:rgba(248,113,113,.9)}
 #phone-admin .admin-tabs{flex:none;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;
   padding:2px 1px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #phone-admin .admin-tabs::-webkit-scrollbar{display:none}
