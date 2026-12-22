@@ -94,6 +94,8 @@
   let picLoc = null, festShop = null;
   const stationTrain = Train.createTrain();
   let wasStasiun = false; // untuk mendeteksi baru masuk stasiun (kereta di-reset ke awal kedatangan)
+  let stY = Train.PLATFORM_DEFAULT_Y; // kedalaman kaki pemain di peron (scene Y), sesi saja
+  let stDepthVel = 0; // kecepatan gerak kedalaman di peron (scene px/detik)
   const inPic = () => picLoc !== null;
   const productOf = id => PRODUCT[id] || FS_PRODUCT[id];
   const itemName = id => (productOf(id) ? productOf(id).name : id);
@@ -288,7 +290,7 @@
   const indoor = () => inStore || inRoom;
   const OUTDOOR_PICS = ['fest', 'fpantai', 'beach'];
   const outdoorScene = () => !indoor() && (!inPic() || OUTDOOR_PICS.includes(picLoc));
-  const picGround = () => (picLoc === 'hotel1' ? HOTEL1_GROUND : picLoc === 'hotel2' ? HOTEL2_GROUND : FEST_GROUND);
+  const picGround = () => (picLoc === 'stasiun' ? stY : picLoc === 'hotel1' ? HOTEL1_GROUND : picLoc === 'hotel2' ? HOTEL2_GROUND : FEST_GROUND);
   const gnd = () => (inRoom ? ROOM_GROUND : inStore ? SGROUND : inPic() ? picGround() : GROUND);
   const worldW = () => (indoor() ? SW : inPic() ? FEST_W : W);
   const roomLeft = () => Math.min(0, (SW - VW) / 2);
@@ -346,7 +348,8 @@
   }
 
   const MAP = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r',
-                ShiftLeft: 'run', ShiftRight: 'run', KeyS: 'crouch', ArrowDown: 'crouch' };
+                ShiftLeft: 'run', ShiftRight: 'run', KeyS: 'crouch', ArrowDown: 'crouch',
+                KeyW: 'up', ArrowUp: 'up' };
   const held = k => !!(kb[k] || tc[k]);
 
   window.addEventListener('keydown', e => {
@@ -1213,6 +1216,7 @@
   function portalPlace(dest) {
     const street = dest === 'street', d = PORTAL_DESTS.find(x => x.id === dest);
     picLoc = street ? null : dest;
+    if (dest === 'stasiun') stY = Train.PLATFORM_DEFAULT_Y;
     inStore = false; inRoom = false;
     P.x = street ? ENTRY_X + 80 : fx(0.5) - P.w / 2;
     P.vx = 0; P.vy = 0; P.y = (street ? GROUND : picGround()) - P.h; P.ground = true;
@@ -1996,16 +2000,24 @@
     const frozen = shopOpen || fading || sleeping || portalBusy() || elevBusy;
 
     if (dlg) {
-      P.vx = 0;
+      P.vx = 0; stDepthVel = 0;
       updateDialog();
     } else {
       if (req.int) { req.int = 0; if (!shopOpen) interact(); }
       const dir = frozen ? 0 : (held('r') ? 1 : 0) - (held('l') ? 1 : 0);
-      P.crouch = !frozen && held('crouch') && P.ground;
+      const atStation = picLoc === 'stasiun';
+      // Di stasiun tombol bawah (S/▼) bergerak ke arah kamera dan atas (W/▲)
+      // menjauh, bukan jongkok; jongkok tetap berlaku di lokasi lain.
+      const depthDir = atStation && !frozen && P.ground
+        ? (held('crouch') ? 1 : 0) - (held('up') ? 1 : 0) : 0;
+      stDepthVel = depthDir * 95;
+      P.crouch = !atStation && !frozen && held('crouch') && P.ground;
       // Lemas karena lapar/haus (vitals) atau stamina habis. Stamina habis dicabut saat bar penuh lagi.
       const lemas = weak || P.exhausted;
-      const running = held('run') && P.stam > 0 && dir !== 0 && !P.crouch && !lemas;
-      P.vx = dir * (P.crouch ? 55 : running ? 320 : lemas ? 105 : 170);
+      const running = held('run') && P.stam > 0 && (dir !== 0 || stDepthVel !== 0) && !P.crouch && !lemas;
+      const depthScale = picLoc === 'stasiun' ? Train.platformScale(stY) : 1;
+      P.vx = dir * (P.crouch ? 55 : running ? 320 : lemas ? 105 : 170) * depthScale;
+      if (running && stDepthVel) stDepthVel *= 1.9;
       if (dir) P.face = dir;
       P.stam = running ? Math.max(0, P.stam - 38 * dt) : Math.min(100, P.stam + 22 * dt);
       if (P.stam <= 0) P.exhausted = true;
@@ -2021,11 +2033,19 @@
     // Di stasiun kaki pemain harus tetap di sisi peron dari garis kuning:
     // batas kanan hanya 90% lebar scene, bukan sampai tepi rel.
     const hi = (inStore ? 790 : inRoom ? roomLeft() + roomWidth() - 20
-      : inPic() ? festLeft() + festWidth() * (picLoc === 'stasiun' ? 0.90 : 1) - 20 : W) - P.w;
-    const oldX = P.x;
+      : inPic() ? festLeft() + festWidth() - 20 : W) - P.w;
+    const oldX = P.x, oldStY = stY;
     P.x = clamp(P.x + P.vx * dt, lo, hi);
     if (inRoom) P.x = resolveRoomX(oldX, P.x);
-    if (picLoc === 'stasiun') P.x = resolveStationX(oldX, P.x);
+    if (picLoc === 'stasiun') {
+      // Jalan bebas di peron: kedalaman berubah, lalu dibatasi garis kuning
+      // (menggeser mengikuti garis saat berjalan ke kanan) dan benda padat.
+      if (P.ground) stY += stDepthVel * dt;
+      const sx = festWidth() / 960;
+      const sceneX = (P.x + P.w / 2 - festLeft()) / sx;
+      stY = Train.clampPlatformY(sceneX, stY);
+      resolveStationSolids(oldX, oldStY);
+    }
     let ground = gnd();
     if (inRoom) ground = Math.min(ground, roomTopBelow(prevFeet));
     if (P.y + P.h >= ground) {
@@ -2034,13 +2054,13 @@
     } else P.ground = false;
     P.landT = Math.max(0, P.landT - dt);
     P.itT = Math.max(0, P.itT - dt);
-    P.anim += Math.abs(P.vx) * dt * 0.09;
+    P.anim += (Math.abs(P.vx) + Math.abs(picLoc === 'stasiun' && P.ground ? stDepthVel : 0)) * dt * 0.09;
     P.state = P.itT > 0 ? 'interact'
       : !P.ground ? (P.vy < 0 ? 'jump' : 'fall')
       : P.landT > 0 ? 'land'
       : P.crouch ? 'crouch'
-      : Math.abs(P.vx) > 200 ? 'run'
-      : Math.abs(P.vx) > 1 ? 'walk' : 'idle';
+      : Math.abs(P.vx) > 200 || Math.abs(stDepthVel) > 140 ? 'run'
+      : Math.abs(P.vx) > 1 || (picLoc === 'stasiun' && P.ground && stDepthVel !== 0) ? 'walk' : 'idle';
     if ((weak || P.exhausted) && (P.state === 'walk' || P.state === 'idle')) P.state = P.state === 'walk' ? 'weak' : 'weakidle';
 
     if (P.state !== P.prevState) { P.prevState = P.state; P.frame = 0; P.frameT = 0; }
@@ -2054,7 +2074,7 @@
     // HP, dan dialog ikut membekukannya. Baru masuk stasiun = kereta mulai
     // datang dari jauh lagi, bukan teleport ke tengah siklus.
     if (picLoc === 'stasiun') {
-      if (!wasStasiun) Train.reset(stationTrain);
+      if (!wasStasiun) { Train.reset(stationTrain); stY = Train.PLATFORM_DEFAULT_Y; }
       if (!frozen && !dlg) Train.step(stationTrain, dt);
     }
     wasStasiun = picLoc === 'stasiun';
@@ -2126,17 +2146,98 @@
     g.restore();
   }
 
-  // Tiang peron stasiun itu benda padat: pemain tidak bisa jalan menembusnya.
-  // Rentang tiang di koordinat scene 960x540 sekitar x 432-462.
-  function resolveStationX(oldX, newX) {
+  // Benda padat di peron: tiang (scene x 418-447, alas kaki sekitar y 365)
+  // dan bangku kiri (x 0-72). Pemain yang kakinya jauh di depan benda
+  // (stY besar, dekat kamera) bisa lewat di depannya; yang sejajar kedalamannya
+  // terhalang. Koordinat benda dalam scene 960x540.
+  const STATION_SOLIDS = [
+    { x0: 412, x1: 453, y0: 338, y1: 418 },
+    { x0: -10, x1: 74, y0: 338, y1: 412 }
+  ];
+  function resolveStationSolids(oldX, oldStY) {
     const sx = festWidth() / 960;
-    const x0 = festLeft() + 432 * sx, x1 = festLeft() + 462 * sx;
-    const hw = FOOT_HW * sx, cx = newX + P.w / 2;
-    if (cx + hw <= x0 || cx - hw >= x1) return newX;
-    if (newX > oldX) return x0 - hw - P.w / 2;
-    if (newX < oldX) return x1 + hw - P.w / 2;
-    // Sudah terlanjur di dalam tiang (mis. dari save lama): dorong ke sisi terdekat.
-    return (cx - x0 < x1 - cx ? x0 - hw : x1 + hw) - P.w / 2;
+    let cx = (P.x + P.w / 2 - festLeft()) / sx;
+    const hw = FOOT_HW;
+    for (const b of STATION_SOLIDS) {
+      if (cx + hw <= b.x0 || cx - hw >= b.x1 || stY < b.y0 || stY > b.y1) continue;
+      const oldCx = (oldX + P.w / 2 - festLeft()) / sx;
+      if (oldCx + hw <= b.x0) cx = b.x0 - hw;
+      else if (oldCx - hw >= b.x1) cx = b.x1 + hw;
+      else if (oldStY > b.y1) stY = b.y1 + 1;
+      else if (oldStY < b.y0) stY = b.y0 - 1;
+      else cx = (cx - b.x0 < b.x1 - cx ? b.x0 - hw : b.x1 + hw);
+      stY = Train.clampPlatformY(cx, stY);
+    }
+    P.x = festLeft() + cx * sx - P.w / 2;
+  }
+
+
+  // Perbaikan aset stasiun di runtime (sekali saja):
+  // 1) Sprite kereta hasil potongan frame video berlubang di skirt/bogie;
+  //    lubang transparan di siluet bawah bodi diisi gradasi skirt->underframe.
+  // 2) Latar stasiun berbintik hitam di area rel (sisa penghapusan kereta);
+  //    area itu diganti versi blur-nya sendiri supaya bersih.
+  let stationAssetsFixed = false;
+  function fixStationAssets() {
+    if (stationAssetsFixed || !IMG.strain || !IMG.station) return;
+    stationAssetsFixed = true;
+    try {
+      const im = IMG.strain, c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const x2 = c.getContext('2d');
+      x2.drawImage(im, 0, 0);
+      const data = x2.getImageData(0, 0, c.width, c.height), px = data.data;
+      // Siluet bawah bodi dalam koordinat sprite 517x230.
+      const top = [[2,132],[90,134],[170,140],[260,147],[350,158],[440,175],[505,195],[516,204]];
+      const bot = [[516,228],[440,216],[350,200],[260,190],[170,184],[90,178],[2,172]];
+      const edgeY = (pts, x) => {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+          if ((x >= x0 && x <= x1) || (x >= x1 && x <= x0))
+            return y0 + (y1 - y0) * (x1 === x0 ? 0 : (x - x0) / (x1 - x0));
+        }
+        return pts[pts.length - 1][1];
+      };
+      const botAsc = [...bot].reverse();
+      for (let x = 0; x < c.width; x++) {
+        const y0 = edgeY(top, x), y1 = edgeY(botAsc, x);
+        for (let y = Math.ceil(y0); y <= y1; y++) {
+          const i = (y * c.width + x) * 4;
+          if (px[i + 3] > 10) continue;
+          const t = (y - y0) / Math.max(1, y1 - y0);
+          let r, gg, b;
+          if (t < 0.38) { const k = 1 - t * 0.28; r = 196 * k; gg = 204 * k; b = 213 * k; }
+          else {
+            const k = Math.min(1, (t - 0.38) / 0.45);
+            r = 128 + (58 - 128) * k; gg = 136 + (64 - 136) * k; b = 146 + (74 - 146) * k;
+          }
+          if (Math.abs(t - 0.38) < 0.03) { r *= 0.72; gg *= 0.72; b *= 0.72; }
+          if (x % 72 < 2 && t < 0.6) { r *= 0.8; gg *= 0.8; b *= 0.8; }
+          px[i] = r; px[i + 1] = gg; px[i + 2] = b; px[i + 3] = 255;
+        }
+      }
+      x2.putImageData(data, 0, 0);
+      c.naturalWidth = c.width; c.naturalHeight = c.height;
+      IMG.strain = c;
+
+      const bg = IMG.station, bc = document.createElement('canvas');
+      bc.width = bg.naturalWidth; bc.height = bg.naturalHeight;
+      const bx = bc.getContext('2d');
+      bx.drawImage(bg, 0, 0);
+      const sx = bc.width / 960, sy = bc.height / 540;
+      bx.save();
+      bx.beginPath();
+      // Poligon area rel berbintik (scene coords): dari tepi peron jauh ke garis kuning.
+      bx.moveTo(360 * sx, 312 * sy); bx.lineTo(960 * sx, 327 * sy);
+      bx.lineTo(960 * sx, 444 * sy); bx.lineTo(420 * sx, 360 * sy);
+      bx.closePath(); bx.clip();
+      bx.filter = 'blur(3px)';
+      bx.globalAlpha = 0.92;
+      bx.drawImage(bg, 0, 0);
+      bx.restore();
+      bc.naturalWidth = bc.width; bc.naturalHeight = bc.height;
+      IMG.station = bc;
+    } catch (e) { /* aset asli tetap dipakai kalau canvas gagal */ }
   }
 
   // Kereta di Stasiun Kota. Gerakannya dihitung train.js (fisika di sepanjang rel
@@ -2160,7 +2261,12 @@
     g.lineTo(left + (p.x + 0.96 * p.w) * sx, y + 0.99 * h + 3);
     g.stroke();
     g.restore();
+    // Muncul halus dari kejauhan, tidak pop-in.
+    g.save();
+    g.globalAlpha = stationTrain.phase === 'arriving'
+      ? clamp((stationTrain.s - Train.START_S) / 12, 0, 1) : 1;
     g.drawImage(im, x, y, w, h);
+    g.restore();
     if (!bg) return;
     // Oklusi lantai peron: gambar ulang latar di bawah diagonal garis kuning.
     g.save();
@@ -2187,6 +2293,7 @@
     g.setTransform(S, 0, 0, S, -cam * S, 0);
 
     if (inPic()) {
+      if (picLoc === 'stasiun') fixStationAssets();
       drawSceneImg(PIC_IMG[picLoc], festLeft(), festWidth());
       if (picLoc === 'fest') {
         for (const key of Object.keys(FEST_NPC_X)) {
@@ -2244,7 +2351,7 @@
       }
       g.restore();
     }
-    else if (!sleeping) drawImg(charFrame(A.frames[frameIdx(A)]), indoor() ? A.s * INDOOR_SCALE : A.s, P.x + P.w / 2, P.y + P.h, P.face, pBob, A.lean, A.breathe, '');
+    else if (!sleeping) drawImg(charFrame(A.frames[frameIdx(A)]), indoor() ? A.s * INDOOR_SCALE : picLoc === 'stasiun' ? A.s * Train.platformScale(stY) : A.s, P.x + P.w / 2, P.y + P.h, P.face, pBob, A.lean, A.breathe, '');
 
     if (!indoor()) {
       g.fillStyle = 'rgba(255,255,255,.75)';
@@ -2287,6 +2394,12 @@
   $('wx-close').addEventListener('click', () => setWeatherOpen(false));
 
   function updateHUD() {
+    // Tombol ▲ hanya di stasiun (gerak kedalaman); ▼ di sana berarti ke kamera.
+    const atStation = picLoc === 'stasiun';
+    if ($('btn-up').hidden === atStation) {
+      $('btn-up').hidden = !atStation;
+      $('btn-down').setAttribute('aria-label', atStation ? 'Mendekat' : 'Jongkok');
+    }
     txt('lv', G.level);
     txt('money', rupiah(G.money));
     $('exp-fill').style.width = (G.exp / (G.level * 100) * 100).toFixed(1) + '%';

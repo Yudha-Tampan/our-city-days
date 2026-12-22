@@ -55,8 +55,8 @@ test('kecepatan berangkat mulai dari 0 dan naik bertahap (jerk terbatas)', () =>
 });
 
 test('proyeksi perspektif monoton dan pose berhenti sama dengan frame 57', () => {
-  let prev = Train.project(-110);
-  for (let s = -109; s <= 130; s++) {
+  let prev = Train.project(Train.START_S);
+  for (let s = Train.START_S + 1; s <= 130; s++) {
     const p = Train.project(s);
     assert.ok(p.noseX >= prev.noseX, `noseX mundur di s=${s}`);
     assert.ok(p.scale >= prev.scale, `scale mengecil di s=${s}`);
@@ -87,4 +87,35 @@ test('reset mengembalikan kereta ke awal kedatangan', () => {
   assert.equal(t.phase, 'arriving');
   assert.equal(t.s, Train.START_S);
   assert.ok(t.v > 0);
+});
+
+test('kedatangan mulai mungil dari jauh di kiri, bukan pop-in di tengah', () => {
+  const far = Train.project(Train.START_S);
+  assert.ok(far.scale <= 0.32, `skala awal ${far.scale} terlalu besar`);
+  assert.ok(far.noseX <= 500, `hidung awal x=${far.noseX} terlalu ke kanan`);
+  const pose = Train.pose(Train.START_S);
+  assert.ok(pose.x < 340, `ekor awal x=${pose.x} harus dekat titik hilang kiri`);
+  // Membesar terus selama datang sampai pose berhenti.
+  let prevScale = far.scale;
+  for (let s = Train.START_S + 5; s <= 0; s += 5) {
+    const p = Train.project(s);
+    assert.ok(p.scale > prevScale, `skala tidak membesar di s=${s}`);
+    prevScale = p.scale;
+  }
+});
+
+test('area jalan peron: kaki tidak pernah menyeberangi garis kuning', () => {
+  for (let x = 0; x <= 960; x += 20) {
+    const y = Train.clampPlatformY(x, 0); // minta sejauh mungkin ke rel
+    assert.ok(y >= Train.yellowLineY(x) + 16 - 1e-9, `x=${x} kaki y=${y} di area rel`);
+    assert.ok(y >= Train.PLATFORM_MIN_Y);
+  }
+  // Di ujung kanan peron pemain tetap bisa jalan (kaki mengikuti garis kuning).
+  assert.ok(Train.clampPlatformY(940, 380) > 460);
+  // Dekat kamera dibatasi bawah layar.
+  assert.equal(Train.clampPlatformY(480, 9999), Train.PLATFORM_MAX_Y);
+  // Skala kedalaman: jauh lebih kecil, dekat lebih besar, default 1.
+  assert.ok(Train.platformScale(360) < 0.9);
+  assert.equal(Train.platformScale(Train.PLATFORM_DEFAULT_Y), 1);
+  assert.ok(Train.platformScale(500) > 1.1);
 });

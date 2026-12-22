@@ -125,3 +125,14 @@
 
 ## Tes
 - Tes `train.test.js` baru: 6 tes untuk pengereman berhenti tepat tanpa overshoot, fase berhenti-berangkat-pergi-datang lagi, akselerasi berangkat bertahap (jerk terbatas), proyeksi perspektif monoton dan pose berhenti yang sama dengan frame lama, sudut roda yang diam saat kereta berhenti, dan reset kedatangan.
+
+# Our City Days — v83
+
+## Diperbaiki
+- Kereta kini datang dari jauh di ujung kiri rel: muncul mungil dekat titik hilang, membesar sambil mendekat dan mengerem sampai berhenti di peron. Sebelumnya kereta tiba-tiba muncul (pop-in) sudah berukuran sedang di tengah layar.
+- Bintik hitam dan tambalan robek di bodi bawah kereta dihilangkan. Penyebabnya sprite kereta berlubang di bagian skirt/bogie (sisa potongan frame video) dan latar stasiun yang berbintik di area rel; keduanya kini dibersihkan, jadi bodi kereta utuh di semua rasio layar.
+- Pemain kini bisa jalan-jalan bebas di seluruh peron Stasiun Kota, termasuk bergerak mendekat dan menjauh dari kamera (tombol W/▲ dan S/▼ di keyboard, tombol ▲▼ di layar sentuh saat di stasiun). Ukuran karakter menyesuaikan kedalaman, dan lompat tetap bisa dari kedalaman mana pun. Di lokasi lain tombol bawah tetap untuk jongkok.
+- Batas jalan di peron mengikuti garis kuning: pemain bisa berjalan sampai ujung kanan peron melewati hidung kereta di sisi peron, tapi tidak bisa menyeberang ke area rel, menembus tiang peron, atau menembus bangku.
+
+## Tes
+- Tes `train.test.js` bertambah 2: kedatangan mulai mungil dari jauh di kiri dan membesar terus, serta area jalan peron yang tidak pernah menyeberangi garis kuning. Total 47 tes lulus.

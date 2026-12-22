@@ -27,9 +27,14 @@
   // Keyframe proyeksi perspektif: [s, noseX, bottomY, scale].
   // bottomY mengikuti garis rel di latar (di balik garis kuning) dari titik hilang
   // di kiri-tengah menuju kanan-bawah, jadi kereta selalu duduk di rel, bukan di peron.
+  // Kedatangan dipetakan jauh lebih kecil/jauh ke kiri (dekat titik hilang rel)
+  // supaya kereta muncul mungil dari kejauhan lalu membesar, bukan pop-in
+  // sudah berukuran sedang di tengah layar (bug v82).
   const KEYS = [
-    [-110, 640, 372, 0.52],
-    [-50, 760, 388, 0.72],
+    [-85, 470, 345, 0.30],
+    [-60, 560, 358, 0.42],
+    [-35, 680, 375, 0.58],
+    [-15, 820, 392, 0.78],
     [0, 960, 405, 1.0],
     [35, 1250, 442, 1.25],
     [90, 1750, 492, 1.55],
@@ -147,9 +152,27 @@
 
   const reset = t => Object.assign(t, createTrain(), { wheelAngle: t.wheelAngle, distance: t.distance });
 
+  // --- Area jalan bebas di peron (koordinat scene 960x540) ---
+  // Garis kuning adalah diagonal dari (255,335) ke (960,455). Kaki pemain
+  // (feetY) harus selalu di sisi peron, yaitu di bawah garis itu + margin,
+  // jadi seberapa jauh pemain bisa mundur (ke arah rel) tergantung x-nya.
+  const PLATFORM_MIN_Y = 348;   // kaki paling jauh (dekat titik hilang, kiri)
+  const PLATFORM_MAX_Y = 502;   // kaki paling dekat kamera
+  const PLATFORM_DEFAULT_Y = 440;
+  const yellowLineY = x => 335 + (x - 255) * (120 / 705);
+  // Batasi feetY agar tetap di peron untuk posisi scene x tertentu.
+  const clampPlatformY = (x, feetY) => {
+    const minY = Math.max(PLATFORM_MIN_Y, yellowLineY(x) + 16);
+    return Math.max(minY, Math.min(PLATFORM_MAX_Y, feetY));
+  };
+  // Skala sprite pemain menurut kedalaman: jauh lebih kecil, dekat lebih besar.
+  const platformScale = feetY => Math.max(0.72, Math.min(1.18, feetY / PLATFORM_DEFAULT_Y));
+
   return {
     START_S, EXIT_S, MAX_SPEED, ACCEL, BRAKE, JERK, DWELL_TIME, GONE_TIME,
     SPRITE_W, SPRITE_H, KEYS,
-    project, pose, createTrain, step, reset
+    PLATFORM_MIN_Y, PLATFORM_MAX_Y, PLATFORM_DEFAULT_Y,
+    project, pose, createTrain, step, reset,
+    yellowLineY, clampPlatformY, platformScale
   };
 });
