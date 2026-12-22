@@ -332,3 +332,300 @@ test('Sakura does not mention weakness when the player is fine', () => {
   }).lines.join(' ');
   assert.doesNotMatch(lines, /lemas|pucat/);
 });
+
+// ---- NPC pengelana (wander): festival/pantai/satpam/hotel/ibu ----
+const seqRng = values => {
+  let i = 0;
+  return () => values[i++ % values.length];
+};
+const festWanderer = (extra = {}) => NpcLife.createWanderer(Object.assign({
+  id: 'fest-female', homeX: 0.42 * 960, minX: 0.42 * 960 - 70, maxX: 0.42 * 960 + 70, seed: 7
+}, extra));
+
+test('wanderer stays in bounds and alternates idle/walk over a long simulation', () => {
+  const w = festWanderer();
+  const states = new Set();
+  let walkSteps = 0, idleSteps = 0;
+  for (let i = 0; i < Math.round(600 / DT); i++) {
+    NpcLife.stepWanderer(w, DT, {});
+    states.add(w.state);
+    if (w.state === 'walk') walkSteps++; else idleSteps++;
+    assert.ok(w.x >= w.minX - 1e-9 && w.x <= w.maxX + 1e-9, 'x out of bounds: ' + w.x);
+    assert.ok(w.targetX >= w.minX && w.targetX <= w.maxX, 'target out of bounds');
+  }
+  assert.deepEqual([...states].sort(), ['idle', 'walk']);
+  assert.ok(walkSteps > 1000 && idleSteps > 1000, 'dua-duanya sering terjadi');
+});
+
+test('wanderer faces its movement and anim advances only while moving', () => {
+  const w = festWanderer();
+  let prevX = w.x, prevAnim = w.anim, movedSteps = 0;
+  for (let i = 0; i < Math.round(300 / DT); i++) {
+    NpcLife.stepWanderer(w, DT, {});
+    const dx = w.x - prevX;
+    if (w.moving) {
+      movedSteps++;
+      assert.ok(Math.abs(dx) > 0, 'moving tapi diam');
+      assert.equal(w.face, dx < 0 ? -1 : 1, 'menghadap arah jalan');
+      assert.ok(w.anim > prevAnim, 'anim maju saat jalan');
+      assert.ok(Math.abs(dx) <= w.speed * DT + 1e-9, 'tidak lebih cepat dari speed');
+    } else {
+      assert.equal(dx, 0, 'diam saat tidak moving');
+      assert.equal(w.anim, prevAnim, 'anim beku saat idle');
+    }
+    prevX = w.x; prevAnim = w.anim;
+  }
+  assert.ok(movedSteps > 500);
+});
+
+test('wanderer arrival switches to idle with a fresh timer near the target', () => {
+  const w = festWanderer({ idleMin: 2, idleMax: 4 });
+  w.timer = 0;
+  NpcLife.stepWanderer(w, DT, {});
+  assert.equal(w.state, 'walk');
+  const target = w.targetX;
+  assert.ok(Math.abs(target - w.x) >= w.minWalk - 1e-9, 'target cukup jauh, bukan jalan di tempat');
+  for (let i = 0; i < Math.round(30 / DT) && w.state === 'walk'; i++) NpcLife.stepWanderer(w, DT, {});
+  assert.equal(w.state, 'idle');
+  assert.ok(Math.abs(w.x - target) <= 2.5, 'berhenti di dekat target');
+  NpcLife.stepWanderer(w, DT, {});
+  assert.equal(w.moving, false, 'langkah idle berikutnya sudah diam');
+  assert.ok(w.timer >= 2 && w.timer <= 4, 'timer idle baru dalam rentang');
+});
+
+test('wanderer idles in place, occasionally looking left and right', () => {
+  const w = festWanderer({ idleMin: 1000, idleMax: 1000, lookEvery: 1 });
+  const faces = new Set();
+  for (let i = 0; i < Math.round(60 / DT); i++) {
+    NpcLife.stepWanderer(w, DT, {});
+    faces.add(w.face);
+    assert.equal(w.state, 'idle');
+    assert.equal(w.x, w.homeX);
+    assert.equal(w.anim, 0);
+  }
+  assert.deepEqual([...faces].sort(), [-1, 1], 'menoleh ke dua arah');
+});
+
+test('wanderer is deterministic with an injected rng and with a seed', () => {
+  const run = make => {
+    const w = make();
+    const trace = [];
+    for (let i = 0; i < Math.round(120 / DT); i++) {
+      NpcLife.stepWanderer(w, DT, {});
+      trace.push([w.x, w.state, w.face, w.anim]);
+    }
+    return trace;
+  };
+  const values = [0.13, 0.87, 0.42, 0.66, 0.05, 0.95, 0.31, 0.58];
+  assert.deepEqual(
+    run(() => festWanderer({ seed: undefined, rng: seqRng(values) })),
+    run(() => festWanderer({ seed: undefined, rng: seqRng(values) })),
+    'rng suntikan sama -> jejak sama'
+  );
+  assert.deepEqual(run(() => festWanderer()), run(() => festWanderer()), 'seed sama -> jejak sama');
+  assert.notDeepEqual(run(() => festWanderer()), run(() => festWanderer({ seed: 99 })), 'seed beda -> jejak beda');
+});
+
+test('wanderer pauses facing a nearby player, then resumes after the limit', () => {
+  const w = festWanderer();
+  w.timer = 0;
+  NpcLife.stepWanderer(w, DT, {});
+  assert.equal(w.state, 'walk');
+  const startX = w.x;
+  for (let i = 0; i < Math.round(3 / DT); i++) NpcLife.stepWanderer(w, DT, { playerX: startX - 50 });
+  assert.equal(w.x, startX, 'berhenti saat pemain dekat');
+  assert.equal(w.moving, false);
+  assert.equal(w.face, -1, 'menghadap pemain di kiri');
+  let moved = false;
+  for (let i = 0; i < Math.round(10 / DT); i++) {
+    NpcLife.stepWanderer(w, DT, { playerX: startX - 50 });
+    if (w.moving) moved = true;
+  }
+  assert.ok(moved, 'jalan lagi setelah batas jeda, tidak terkunci');
+  const noPause = festWanderer({ pauseRadius: 0 });
+  noPause.timer = 0;
+  NpcLife.stepWanderer(noPause, DT, { playerX: noPause.x + 10 });
+  NpcLife.stepWanderer(noPause, DT, { playerX: noPause.x + 10 });
+  assert.equal(noPause.moving, true, 'pauseRadius 0 mematikan pause');
+});
+
+test('depth wanderer respects y bounds and a caller resolve (yellow line)', () => {
+  const yellowMinY = x => 335 + (x - 255) * (120 / 705) + 16;
+  // Bentuk {cx, feetY} ala Train.resolveStation harus diterima apa adanya.
+  const resolve = (x, y) => ({ cx: x, feetY: Math.max(y, yellowMinY(x)) });
+  const w = NpcLife.createWanderer({
+    id: 'peron', homeX: 600, minX: 300, maxX: 850, y: 440, minY: 400, maxY: 490, seed: 5
+  });
+  let sawDepthChange = false;
+  for (let i = 0; i < Math.round(600 / DT); i++) {
+    NpcLife.stepWanderer(w, DT, { resolve });
+    assert.ok(w.x >= 300 && w.x <= 850, 'x di dalam batas');
+    assert.ok(w.y >= 400 - 1e-9 && w.y <= 490 + 1e-9, 'y di dalam batas: ' + w.y);
+    assert.ok(w.y >= yellowMinY(w.x) - 1e-9, 'kaki tidak menyeberang garis kuning');
+    if (Math.abs(w.y - 440) > 5) sawDepthChange = true;
+  }
+  assert.ok(sawDepthChange, 'kedalaman benar-benar berubah');
+});
+
+test('wanderer blocked by a solid gives up instead of pushing forever', () => {
+  // Tiang di x 500..530: resolve menolak masuk, seperti benda padat peron.
+  const resolve = (x, y, oldX) => ({ x: x > 500 && x < 530 ? oldX : x, y });
+  const w = NpcLife.createWanderer({
+    id: 'terhalang', homeX: 470, minX: 430, maxX: 560, speed: 40,
+    rng: seqRng([0, 0.99]) // idleFirst 0, lalu target di ujung kanan (melewati tiang)
+  });
+  let sawIdleAfterBlock = false;
+  for (let i = 0; i < Math.round(60 / DT); i++) {
+    NpcLife.stepWanderer(w, DT, { resolve, pauseNear: false });
+    assert.ok(!(w.x > 500 && w.x < 530), 'tidak pernah di dalam tiang');
+    if (i > 20 && w.state === 'idle') sawIdleAfterBlock = true;
+  }
+  assert.ok(sawIdleAfterBlock, 'menyerah jadi idle saat terhalang');
+});
+
+test('mom wanderer stays in a narrow band around home at a gentle speed', () => {
+  const homeX = 0.28 * W;
+  const mom = NpcLife.createMomWanderer(homeX, { seed: 11 });
+  assert.equal(mom.minX, homeX - 90);
+  assert.equal(mom.maxX, homeX + 90);
+  assert.ok(mom.speed < NpcLife.WANDER_SPEED, 'lebih pelan dari wander biasa');
+  let prevX = mom.x, visited = new Set();
+  for (let i = 0; i < Math.round(600 / DT); i++) {
+    NpcLife.stepWanderer(mom, DT, {});
+    assert.ok(mom.x >= mom.minX && mom.x <= mom.maxX);
+    assert.ok(Math.abs(mom.x - prevX) <= mom.speed * DT + 1e-9);
+    visited.add(Math.round(mom.x / 30));
+    prevX = mom.x;
+  }
+  assert.ok(visited.size >= 4, 'benar-benar berpindah-pindah di sekitar rumah');
+  NpcLife.resetWanderer(mom);
+  assert.equal(mom.x, homeX);
+  assert.equal(mom.state, 'idle');
+  assert.equal(mom.anim, 0);
+});
+
+// ---- Penumpang stasiun ----
+const stationEnv = phase => ({ trainPhase: phase });
+const runPassenger = (p, phase, seconds, extra = {}) => {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    NpcLife.stepStationPassenger(p, DT, Object.assign(stationEnv(phase), extra));
+  }
+};
+const boarder = (extra = {}) => NpcLife.createStationPassenger(Object.assign({
+  id: 'naik', role: 'boarder', homeX: 620, minX: 560, maxX: 680,
+  y: 430, minY: 415, maxY: 455, doorX: 720, doorY: 438, seed: 3
+}, extra));
+const alighter = (extra = {}) => NpcLife.createStationPassenger(Object.assign({
+  id: 'turun', role: 'alighter', homeX: 500, minX: 460, maxX: 540,
+  y: 430, minY: 415, maxY: 455, doorX: 720, doorY: 438, exitX: 110, exitY: 470, seed: 4
+}, extra));
+
+test('boarder waits near the yellow line, looks at the arriving train, boards on dwell', () => {
+  const p = boarder();
+  assert.equal(p.state, 'waiting');
+  let lookedAtTrain = false;
+  for (let i = 0; i < Math.round(10 / DT); i++) {
+    NpcLife.stepStationPassenger(p, DT, stationEnv('arriving'));
+    assert.equal(p.state, 'waiting', 'belum naik sebelum dwell');
+    assert.ok(p.x >= p.wander.minX && p.x <= p.wander.maxX, 'menunggu di area tunggu');
+    assert.ok(p.y >= 415 && p.y <= 455, 'kaki di pita dekat garis kuning');
+    if (!p.moving && p.face === -1) lookedAtTrain = true;
+  }
+  assert.ok(lookedAtTrain, 'menoleh ke arah kereta datang (kiri)');
+  runPassenger(p, 'dwell', 0.1);
+  assert.equal(p.state, 'boarding', 'dwell mulai -> jalan ke pintu');
+  runPassenger(p, 'dwell', 3.9); // sisa dwell 4 detik ala train.js
+  assert.equal(p.state, 'boarded', 'sempat naik dalam dwell');
+  assert.ok(Math.abs(p.x - 720) <= 3 && Math.abs(p.y - 438) <= 3, 'berakhir di pintu');
+  runPassenger(p, 'departing', 1);
+  assert.equal(p.alpha, 0);
+  assert.equal(NpcLife.stationPassengerVisible(p), false);
+  runPassenger(p, 'gone', 1);
+  assert.equal(p.state, 'waiting', 'penumpang berikutnya menunggu lagi');
+  assert.ok(Math.abs(p.x - p.homeX) < 60, 'kembali di sekitar titik tunggu');
+  assert.equal(p.alpha, 1);
+  assert.equal(NpcLife.stationPassengerVisible(p), true);
+});
+
+test('alighter appears at the door on dwell and walks to the exit', () => {
+  const p = alighter();
+  assert.equal(p.state, 'inTrain');
+  assert.equal(NpcLife.stationPassengerVisible(p), false);
+  runPassenger(p, 'arriving', 5);
+  assert.equal(p.state, 'inTrain', 'belum turun sebelum dwell');
+  assert.equal(p.alpha, 0);
+  runPassenger(p, 'dwell', DT);
+  assert.equal(p.state, 'alighting');
+  assert.ok(Math.abs(p.x - 720) < 5 && Math.abs(p.y - 438) < 5, 'muncul di pintu');
+  runPassenger(p, 'dwell', 4);
+  assert.equal(p.state, 'alighting', 'masih jalan ke exit, tidak ikut kereta pergi');
+  assert.ok(p.x < 720, 'bergerak menjauhi pintu');
+  assert.equal(p.face, -1, 'menghadap arah exit');
+  runPassenger(p, 'departing', 20);
+  assert.equal(p.state, 'left');
+  assert.ok(Math.abs(p.x - 110) <= 3 && Math.abs(p.y - 470) <= 3, 'sampai di exit');
+  assert.equal(p.alpha, 0);
+  runPassenger(p, 'gone', 1);
+  assert.equal(p.state, 'inTrain', 'siap turun dari kereta berikutnya');
+  runPassenger(p, 'arriving', 2);
+  runPassenger(p, 'dwell', DT);
+  assert.equal(p.state, 'alighting', 'turun lagi di siklus berikutnya');
+});
+
+test('waiter only waits through the whole train cycle', () => {
+  const p = boarder({ id: 'nunggu', role: 'waiter' });
+  for (const [phase, seconds] of [['arriving', 8], ['dwell', 4], ['departing', 6], ['gone', 3]]) {
+    runPassenger(p, phase, seconds);
+    assert.equal(p.state, 'waiting', 'tetap menunggu saat ' + phase);
+    assert.equal(p.alpha, 1);
+    assert.ok(p.x >= p.wander.minX && p.x <= p.wander.maxX);
+    assert.ok(p.y >= 415 && p.y <= 455);
+  }
+});
+
+test('boarder who cannot reach the door during dwell gives up and waits again', () => {
+  const p = boarder({ homeX: 300, minX: 280, maxX: 320, speed: 20, boardSpeed: 25 });
+  runPassenger(p, 'arriving', 2);
+  runPassenger(p, 'dwell', 4);
+  assert.equal(p.state, 'boarding', 'masih di jalan saat dwell habis');
+  runPassenger(p, 'departing', DT);
+  assert.equal(p.state, 'waiting', 'batal naik, kembali menunggu');
+  assert.equal(p.alpha, 1, 'tidak ikut memudar');
+});
+
+test('station passengers honour the caller resolve while boarding/alighting', () => {
+  const yellowMinY = x => 335 + (x - 255) * (120 / 705) + 16;
+  const resolve = (x, y) => ({ cx: x, feetY: Math.max(y, yellowMinY(x)) });
+  const b = boarder();
+  const a = alighter();
+  for (const [phase, seconds] of [['arriving', 6], ['dwell', 4], ['departing', 8], ['gone', 3]]) {
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      NpcLife.stepStationPassenger(b, DT, { trainPhase: phase, resolve });
+      NpcLife.stepStationPassenger(a, DT, { trainPhase: phase, resolve });
+      for (const p of [b, a]) {
+        if (NpcLife.stationPassengerVisible(p)) {
+          assert.ok(p.y >= yellowMinY(p.x) - 1e-9, 'kaki di sisi peron garis kuning');
+        }
+      }
+    }
+  }
+  assert.equal(b.state, 'waiting');
+  assert.equal(a.state, 'inTrain');
+});
+
+test('station passenger reset and batch creation restore initial states', () => {
+  const [b, a] = NpcLife.createStationPassengers([
+    { role: 'boarder', homeX: 620, minX: 560, maxX: 680, y: 430, seed: 3 },
+    { role: 'alighter', homeX: 500, minX: 460, maxX: 540, y: 430, seed: 4 }
+  ]);
+  runPassenger(b, 'dwell', 4);
+  runPassenger(a, 'dwell', 4);
+  NpcLife.resetStationPassenger(b);
+  NpcLife.resetStationPassenger(a);
+  assert.equal(b.state, 'waiting');
+  assert.equal(b.x, 620);
+  assert.equal(b.alpha, 1);
+  assert.equal(a.state, 'inTrain');
+  assert.equal(a.alpha, 0);
+  assert.equal(a.trainPhase, null);
+});

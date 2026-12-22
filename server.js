@@ -55,7 +55,13 @@ async function chatProxy(req, res) {
 }
 
 function serveStatic(u, res) {
-  let rel = decodeURIComponent(u.pathname);
+  let rel;
+  try { rel = decodeURIComponent(u.pathname); }
+  catch (e) { res.writeHead(400); return res.end('Bad request'); }
+  // Jangan sajikan file internal repo.
+  if (/^\/(server\.js|tests\/|girl-anim-src\/|characters\/[^/]+\/)/.test(rel)) {
+    res.writeHead(404); return res.end('Not found');
+  }
   if (rel === '/' || rel === '') rel = '/index.html';
   const file = path.normalize(path.join(ROOT, rel));
   if (!file.startsWith(ROOT + path.sep) && file !== ROOT) {

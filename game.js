@@ -92,10 +92,44 @@
   const FEST_STATUS = { not_started: 'Belum Dimulai', in_progress: 'Sedang Berlangsung', completed: 'Selesai', claimed: 'Sudah Diklaim' };
   let FS_PRODUCTS = [], FS_PRODUCT = {}, FS_POOL = [], FS_NPC_NAME = {};
   let picLoc = null, festShop = null;
+  // NPC pengelana (v85): semua NPC lokasi gambar kini berjalan-jalan,
+  // berhenti dan menoleh saat pemain dekat. Logika murni di npc-life.js,
+  // koordinat scene 0..960 (x = tengah sprite), sesi saja tidak disimpan.
+  const WANDERERS = {
+    fest_f: NpcLife.createWanderer({ id: 'fest_f', homeX: 403, minX: 348, maxX: 458, speed: 30, idleMin: 3, idleMax: 6, rng: Math.random }),
+    fest_m: NpcLife.createWanderer({ id: 'fest_m', homeX: 538, minX: 483, maxX: 593, speed: 30, idleMin: 3, idleMax: 6, rng: Math.random }),
+    beach_m: NpcLife.createWanderer({ id: 'beach_m', homeX: 384, minX: 309, maxX: 459, speed: 28, idleMin: 3, idleMax: 7, rng: Math.random }),
+    beach_f: NpcLife.createWanderer({ id: 'beach_f', homeX: 576, minX: 501, maxX: 651, speed: 28, idleMin: 3, idleMax: 7, rng: Math.random }),
+    guard: NpcLife.createWanderer({ id: 'guard', homeX: 346, minX: 291, maxX: 401, speed: 38, idleMin: 1.5, idleMax: 3.5, rng: Math.random }),
+    hotel1_guest: NpcLife.createWanderer({ id: 'hotel1_guest', homeX: 336, minX: 260, maxX: 430, speed: 30, idleMin: 3, idleMax: 6, rng: Math.random }),
+    hotel2_guest: NpcLife.createWanderer({ id: 'hotel2_guest', homeX: 520, minX: 440, maxX: 620, speed: 30, idleMin: 3, idleMax: 6, rng: Math.random })
+  };
+  const HOTEL_NPCS = {
+    hotel1: { w: WANDERERS.hotel1_guest, img: 'bnpc_m', name: 'Tamu Hotel',
+      lines: ['Lobinya nyaman, ya. Aku lagi nunggu teman check-in.', 'Kamar di lantai 2 pemandangannya bagus, katanya.'] },
+    hotel2: { w: WANDERERS.hotel2_guest, img: 'fnpc_m', name: 'Tamu Hotel',
+      lines: ['Koridor lantai 2 sepi, enak buat santai.', 'Kamu tinggal di sini juga? Kamar kita tetanggaan, dong.'] }
+  };
+  const ST_PASSENGERS = NpcLife.createStationPassengers([
+    { id: 'naik', role: 'boarder', homeX: 620, minX: 560, maxX: 680, y: 430, minY: 415, maxY: 455, doorX: 720, doorY: 438, rng: Math.random },
+    { id: 'turun', role: 'alighter', homeX: 500, minX: 460, maxX: 540, y: 430, minY: 415, maxY: 455, doorX: 720, doorY: 438, exitX: 110, exitY: 470, rng: Math.random },
+    { id: 'nunggu', role: 'waiter', homeX: 470, minX: 400, maxX: 540, y: 425, minY: 405, maxY: 460, rng: Math.random }
+  ]);
+  const ST_PASSENGER_IMG = { naik: 'guard', turun: 'mom', nunggu: 'fnpc_f' };
+  const ST_PASSENGER_LINES = {
+    naik: ['Kereta ke Kota sebentar lagi datang. Jangan lewat garis kuning, ya.'],
+    turun: ['Baru turun dari kereta. Peronnya ramai juga, ya.'],
+    nunggu: ['Aku nunggu kereta berikutnya. Duduk dulu, ah.']
+  };
   const stationTrain = Train.createTrain();
   let wasStasiun = false; // untuk mendeteksi baru masuk stasiun (kereta di-reset ke awal kedatangan)
   let stY = Train.PLATFORM_DEFAULT_Y; // kedalaman kaki pemain di peron (scene Y), sesi saja
   let stDepthVel = 0; // kecepatan gerak kedalaman di peron (scene px/detik)
+  let lastTrainPhase = 'gone'; // untuk pengumuman stasiun saat fase kereta berubah
+  const puffs = []; // debu kaki saat lari/mendarat {x,y,vx,vy,t,life,r}
+  let puffT = 0;
+  let emoteT = 0; // sisa waktu emote lambaian tangan
+  const hearts = []; // partikel hati/not saat emote {x,y,t}
   const inPic = () => picLoc !== null;
   const productOf = id => PRODUCT[id] || FS_PRODUCT[id];
   const itemName = id => (productOf(id) ? productOf(id).name : id);
@@ -119,7 +153,8 @@
     street: 'assets/bg-outdoor.jpg', store: 'assets/store.jpg',
     mom: 'assets/mom.png', sleep: 'assets/sleep_rot.png', room: 'assets/room.jpg', weak: 'assets/weak.png'
   };
-  PRODUCTS.forEach(p => { FILES['p_' + p.id] = 'assets/products/' + p.id + '.png'; });
+  // Gambar produk dimuat langsung oleh <img> toko/tas, tidak perlu preload canvas.
+  FILES.elev_up = 'assets/elevator-up.jpg'; FILES.elev_down = 'assets/elevator-down.jpg';
   Object.assign(FILES, {
     fest: 'assets/bg-festival.jpg', fnpc_f: 'assets/fs-npc-female.png', fnpc_m: 'assets/fs-npc-male.png',
     street_sore: 'assets/bg-outdoor-sore.jpg', street_malam: 'assets/bg-outdoor-malam.jpg',
@@ -166,7 +201,20 @@
     for (let n = 1; n <= BOY_AIR[k]; n++) FILES['b_' + k + n] = 'assets/boy/' + k + '_' + n + '.png';
   });
 
-  // Perempuan tetap memakai dua frame jalan yang bergantian, seperti sebelumnya.
+  // v85: perempuan punya set animasi lengkap (jalan 8f, lari grounded 8f,
+  // lompat/jatuh/mendarat, jalan lemas 8f) ditanam di girl-assets.js.
+  if (typeof GirlAssets !== 'undefined') {
+    for (let n = 1; n <= 8; n++) {
+      FILES['g_w' + n] = GirlAssets['walk_' + n];
+      FILES['g_run' + n] = GirlAssets['run_' + n];
+      FILES['g_wk' + n] = GirlAssets['weak_' + n];
+    }
+    FILES.g_jump1 = GirlAssets.jump_1_crouch;
+    FILES.g_jump2 = GirlAssets.jump_2_rise;
+    FILES.g_jump3 = GirlAssets.jump_3_peak;
+    FILES.g_jump4 = GirlAssets.jump_4_fall;
+    FILES.g_jump5 = GirlAssets.jump_5_land;
+  }
   const GIRL_FRAME = { runA: 'walk', fall: 'crouch2', w1: 'walk', w2: 'walk2', w3: 'walk', w4: 'walk2',
     w5: 'walk', w6: 'walk2', w7: 'walk', w8: 'walk2' };
   const BOY_FRAME = { idle: 'b_idle', w1: 'b_w1', w2: 'b_w2', w3: 'b_w3', w4: 'b_w4', w5: 'b_w5', w6: 'b_w6',
@@ -176,7 +224,7 @@
   try { if (localStorage.getItem('ourCityDays.char') === 'boy') charSel = 'boy'; } catch (e) {  }
   function charFrame(k) {
     if (charSel === 'boy') return k.startsWith('b_') ? k : (BOY_FRAME[k] || 'b_idle');
-    return GIRL_FRAME[k] || k;
+    return k.startsWith('g_') ? k : (GIRL_FRAME[k] || k);
   }
   // Animasi khusus laki-laki. byVy: frame dipilih dari kecepatan vertikal agar pas dengan fisika lompat.
   const rng = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
@@ -193,7 +241,17 @@
     weak:     { frames: rng('b_wk', 8), fps: 6, s: 1 / 3 * 1.013, bob: 0 },
     weakidle: { frames: ['b_weak'],     fps: 1, s: 1 / 3,         bob: 0.6 }
   };
-  const animOf = st => (charSel === 'boy' && ANIM_BOY[st]) || ANIM[st] || ANIM.idle;
+  const ANIM_GIRL = typeof GirlAssets === 'undefined' ? {} : {
+    walk: { frames: rng('g_w', 8), fps: 9, s: 1 / 3, bob: 0.5 },
+    // Lari grounded: satu kaki selalu menapak, tanpa fase melayang/lompat.
+    run:  { frames: rng('g_run', 8), fps: 13, s: 1 / 3, bob: 0.4, lean: 0.03 },
+    jump: { frames: ['g_jump2', 'g_jump3'], fps: 1, s: 1 / 3, byVy: 'up' },
+    fall: { frames: ['g_jump3', 'g_jump4'], fps: 1, s: 1 / 3, byVy: 'down' },
+    land: { frames: ['g_jump5'], fps: 1, s: 1 / 3, once: true },
+    crouch: { frames: ['g_jump1'], fps: 1, s: 1 / 3 },
+    weak: { frames: rng('g_wk', 8), fps: 6, s: 1 / 3, bob: 0.3 }
+  };
+  const animOf = st => (charSel === 'boy' ? ANIM_BOY[st] : ANIM_GIRL[st]) || ANIM[st] || ANIM.idle;
   function frameIdx(A) {
     const n = A.frames.length;
     if (A.byVy === 'up') { const jv = 690 * (P.jumpScale || 1); return clamp(Math.floor(clamp((P.vy + jv) / jv, 0, 0.999) * n), 0, n - 1); }
@@ -266,8 +324,10 @@
   const IMG = {};
   const loading = Object.entries(FILES).map(([k, src]) => new Promise(res => {
     const im = new Image();
-    im.onload = () => { IMG[k] = im; res(); };
-    im.onerror = () => res();
+    const done = () => res();
+    const timer = setTimeout(done, 9000); // satu gambar macet tidak boleh menggagalkan boot
+    im.onload = () => { IMG[k] = im; clearTimeout(timer); done(); };
+    im.onerror = () => { clearTimeout(timer); done(); };
     im.src = src;
   }));
 
@@ -289,6 +349,7 @@
   const P = { x: 120, y: GROUND - 90, w: 44, h: 90, vx: 0, vy: 0, face: 1, ground: true, stam: 100,
               landT: 0, jumpScale: 1, anim: 0, itT: 0, state: 'idle', frame: 0, frameT: 0, prevState: 'idle', crouch: false, exhausted: false };
   const NPC = NpcLife.createNpc(NpcLife.NPC_DEFS[0], W, time, G.day);
+  const momW = NpcLife.createMomWanderer(MOM_X, { rng: Math.random });
   const RAIN_WALKERS = NpcLife.createWalkers(W);
   const req = { jump: 0, int: 0 };
   const kb = {}, tc = {};
@@ -306,6 +367,8 @@
   const festLeft = () => Math.min(0, (FEST_W - VW) / 2);
   const festWidth = () => Math.max(FEST_W, VW);
   const fx = f => festLeft() + f * festWidth();
+  const sceneX = x => festLeft() + x / 960 * festWidth(); // scene 0..960 -> layar
+  const playerSceneX = () => (P.x + P.w / 2 - festLeft()) / (festWidth() / 960);
 
   let actx = null;
   let ambient = null;
@@ -359,6 +422,16 @@
                 KeyW: 'up', ArrowUp: 'up' };
   const held = k => !!(kb[k] || tc[k]);
 
+  // Emote lambaian tangan (tombol 👋 / V): karakter melompat kecil gembira,
+  // hati/not melayang, NPC terdekat menoleh (ditangani saat NPC digambar).
+  function wave() {
+    if (scene !== 'game' || sleeping || dlg || shopOpen || phoneOpen) return;
+    emoteT = 1.2;
+    for (let i = 0; i < 5; i++) hearts.push({ x: P.x + P.w / 2 + (Math.random() - 0.5) * 46,
+      y: P.y - 6 - Math.random() * 18, t: -i * 0.14, seed: Math.random() * 6,
+      ch: ['💗', '♪', '✨', '💛', '♪'][i] });
+  }
+
   window.addEventListener('keydown', e => {
     if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { if (e.code === 'Escape' && !e.repeat) closePhone(); return; }
     if (e.code === 'Escape' && !e.repeat) {
@@ -375,6 +448,7 @@
     if (e.code === 'Space') { if (!e.repeat) req.jump = 1; e.preventDefault(); }
     if (e.code === 'KeyE' && !e.repeat) req.int = 1;
     if (e.code === 'KeyB' && !e.repeat && !shopOpen) toggleBag();
+    if (e.code === 'KeyV' && !e.repeat && !shopOpen) wave();
   });
   window.addEventListener('keyup', e => { if (MAP[e.code]) kb[MAP[e.code]] = false; });
   window.addEventListener('blur', () => { for (const k in kb) kb[k] = false; for (const k in tc) tc[k] = false; });
@@ -385,6 +459,7 @@
       e.preventDefault(); btn.classList.add('on');
       if (k === 'jump') req.jump = 1;
       else if (k === 'int') req.int = 1;
+      else if (k === 'wave') wave();
       else tc[k] = true;
     };
     const up = () => { btn.classList.remove('on'); tc[k] = false; };
@@ -409,7 +484,17 @@
       const d = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (!d) return false;
       Object.assign(G, d.G);
-      G.inv = G.inv || {}; G.cart = G.cart || {};
+      if (!G.inv || typeof G.inv !== 'object' || Array.isArray(G.inv)) G.inv = {};
+      if (!G.cart || typeof G.cart !== 'object' || Array.isArray(G.cart)) G.cart = {};
+      // Sanitasi angka & isi tas dari save rusak/asing.
+      G.money = Math.max(0, Math.floor(Number(G.money)) || 0);
+      G.level = clamp(Math.floor(Number(G.level)) || 1, 1, 999);
+      G.exp = Math.max(0, Math.floor(Number(G.exp)) || 0);
+      for (const id of Object.keys(G.inv)) {
+        const q = Math.floor(Number(G.inv[id]));
+        if (!productOf(id) || !Number.isFinite(q) || q <= 0) delete G.inv[id];
+        else G.inv[id] = Math.min(q, 999);
+      }
       G.stage = clamp(G.stage, 0, 2);
       G.side = ['none', 'active', 'done'].includes(G.side) ? G.side : 'none';
       G.food = clamp(typeof G.food === 'number' ? G.food : 100, 0, 100);
@@ -417,7 +502,7 @@
       G.hp = clamp(typeof G.hp === 'number' ? G.hp : 100, 0, 100);
       inStore = !!d.inStore; inRoom = !!d.inRoom && !inStore;
       picLoc = inStore || inRoom ? null : (PIC_NAMES.includes(d.picLoc) ? d.picLoc : (d.inFest ? 'fest' : null));
-      G.owned = G.owned || {};
+      if (!G.owned || typeof G.owned !== 'object' || Array.isArray(G.owned)) G.owned = {};
       G.fs = normFs(G.fs);
       G.date = normDate(G.date);
       G.npc = NpcLife.normalizeRelations(G.npc);
@@ -804,7 +889,7 @@
         if (!FS_PRODUCT[s.id]) continue;
         offer(Math.abs(pc - fx(s.at)), 70, { label: 'Buka ' + itemName(s.id), run: () => openFestShop(s.id) });
       }
-      for (const key of FEST_NPC_KEYS) offer(Math.abs(pc - fx(FEST_NPC_X[key])), 90, { label: 'Bicara', run: () => talkFest(key) });
+      for (const key of FEST_NPC_KEYS) offer(Math.abs(pc - sceneX(WANDERERS[key === 'female_npc' ? 'fest_f' : 'fest_m'].x)), 90, { label: 'Bicara', run: () => talkFest(key) });
     } else if (picLoc === 'fpantai') {
       offer(Math.abs(pc - fx(0.02)), 60, { label: 'Festival Sekolah', run: pantaiToFest });
       offer(Math.abs(pc - fx(0.98)), 60, { label: 'Pantai', run: pantaiToBeach });
@@ -815,16 +900,26 @@
     } else if (picLoc === 'beach') {
       offer(Math.abs(pc - fx(0.02)), 60, { label: 'Festival Pantai', run: beachToPantai });
       offer(Math.abs(pc - fx(0.98)), 60, { label: 'City Mall', run: beachToMall });
-      BEACH_NPCS.forEach((n, i) => offer(Math.abs(pc - fx(n.x)), 90, { label: 'Bicara', run: () => talkBeach(i) }));
+      BEACH_NPCS.forEach((n, i) => offer(Math.abs(pc - sceneX(WANDERERS[i === 0 ? 'beach_m' : 'beach_f'].x)), 90, { label: 'Bicara', run: () => talkBeach(i) }));
     } else if (picLoc === 'mall') {
       offer(Math.abs(pc - fx(0.02)), 60, { label: 'Pantai', run: mallToBeach });
-      MALL_NPCS.forEach((n, i) => offer(Math.abs(pc - fx(n.x)), 90, { label: 'Bicara', run: () => talkMall(i) }));
+      MALL_NPCS.forEach((n, i) => offer(Math.abs(pc - sceneX(WANDERERS.guard.x)), 90, { label: 'Bicara', run: () => talkMall(i) }));
       offer(Math.abs(pc - fx(0.5)), 70, { label: 'Masuk Hotel', run: mallToHotel });
-    } else if (picLoc === 'hotel1') {
-      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Keluar Mall', run: hotelToMall });
-      offer(Math.abs(pc - fx(0.98)), 60, { label: 'Lantai 2', run: hotelUp });
-    } else if (picLoc === 'hotel2') {
-      offer(Math.abs(pc - fx(0.02)), 60, { label: 'Lantai 1', run: hotelDown });
+    } else if (picLoc === 'hotel1' || picLoc === 'hotel2') {
+      const hn = HOTEL_NPCS[picLoc];
+      offer(Math.abs(pc - sceneX(hn.w.x)), 90, { label: 'Bicara', run: () => say(hn.name, hn.lines) });
+      if (picLoc === 'hotel1') {
+        offer(Math.abs(pc - fx(0.02)), 60, { label: 'Keluar Mall', run: hotelToMall });
+        offer(Math.abs(pc - fx(0.98)), 60, { label: 'Lantai 2', run: hotelUp });
+      } else {
+        offer(Math.abs(pc - fx(0.02)), 60, { label: 'Lantai 1', run: hotelDown });
+      }
+    } else if (picLoc === 'stasiun') {
+      for (const p of ST_PASSENGERS) {
+        if (!NpcLife.stationPassengerVisible(p) || p.state !== 'waiting') continue;
+        offer(Math.hypot(pc - sceneX(p.x), (stY - p.y) * 1.4), 95,
+          { label: 'Bicara', run: () => say('Penumpang', ST_PASSENGER_LINES[p.id]) });
+      }
     }
     return best ? best.p : null;
   }
@@ -880,9 +975,10 @@
     else if (picLoc === 'mall') mallToBeach();
     else if (picLoc === 'hotel1') hotelToMall();
     else if (picLoc === 'hotel2') hotelDown();
+    else if (picLoc === 'stasiun') festToStreet();
   }
   function picBackLabel() {
-    return { fest: 'Kembali Pulang', fpantai: 'Festival Sekolah', beach: 'Festival Pantai', mall: 'Pantai', hotel1: 'Keluar Mall', hotel2: 'Lantai 1' }[picLoc] || 'Keluar';
+    return { fest: 'Kembali Pulang', fpantai: 'Festival Sekolah', beach: 'Festival Pantai', mall: 'Pantai', hotel1: 'Keluar Mall', hotel2: 'Lantai 1', stasiun: 'Kembali Pulang' }[picLoc] || 'Keluar';
   }
   // Dialog NPC pantai dan mall mengikuti cuaca, waktu, dan kondisi tas pemain.
   function ambientLines(n) {
@@ -1163,15 +1259,15 @@
     const list = $('shop-list');
     let html = '';
     for (const cat of [...new Set(PRODUCTS.map(p => p.cat))]) {
-      html += '<h3 class="cat">' + cat + '</h3>';
+      html += '<h3 class="cat">' + esc(cat) + '</h3>';
       for (const p of PRODUCTS.filter(x => x.cat === cat)) {
         const q = G.cart[p.id] || 0;
         html += '<div class="item' + (q ? ' picked' : '') + '">' +
-          '<img src="assets/products/' + p.id + '.png" alt="' + p.name + '">' +
-          '<div class="meta"><b>' + p.name + '</b><span>' + rupiah(p.price) + '</span></div>' +
-          '<div class="qty"><button data-act="dec" data-id="' + p.id + '" aria-label="Kurangi">−</button>' +
+          '<img src="assets/products/' + esc(p.id) + '.png" alt="' + esc(p.name) + '">' +
+          '<div class="meta"><b>' + esc(p.name) + '</b><span>' + rupiah(p.price) + '</span></div>' +
+          '<div class="qty"><button data-act="dec" data-id="' + esc(p.id) + '" aria-label="Kurangi">−</button>' +
           '<span class="n">' + q + '</span>' +
-          '<button data-act="inc" data-id="' + p.id + '" aria-label="Tambah">+</button></div></div>';
+          '<button data-act="inc" data-id="' + esc(p.id) + '" aria-label="Tambah">+</button></div></div>';
       }
     }
     list.innerHTML = html;
@@ -1242,10 +1338,12 @@
   function renderPortal() {
     const cur = picLoc || 'street', per = scenePeriod();
     $('portal-list').innerHTML = PORTAL_DESTS.map(d => {
-      const src = FILES[per === 'day' ? d.base : d.base + '_' + per] || FILES[d.base];
+      // Thumbnail portal pakai file biasa, bukan data URI stasiun 200KB.
+      const src = d.base === 'station' ? 'assets/stasiun.jpg'
+        : FILES[per === 'day' ? d.base : d.base + '_' + per] || FILES[d.base];
       const here = d.id === cur;
       return '<button class="portal-card" type="button" data-dest="' + d.id + '"' + (here ? ' disabled' : '') +
-        ' style="--bg:url(' + src + ')"><span class="portal-name">' + d.name + '</span>' +
+        ' style="--bg:url(&quot;' + src + '&quot;)"><span class="portal-name">' + d.name + '</span>' +
         '<span class="portal-tag">' + (here ? 'Kamu di sini' : d.tag) + '</span></button>';
     }).join('');
   }
@@ -1329,9 +1427,9 @@
     txt('bag-count', entries.length + '/' + BAG_SLOTS);
     let html = '';
     for (const [id, q] of entries) {
-      html += '<button type="button" class="bag-slot' + (id === bagSel ? ' sel' : '') + '" data-id="' + id + '" aria-label="' + itemName(id) + ' ' + q + 'x">' +
-        '<span class="bag-pic"><img src="' + itemImg(id) + '" alt=""></span>' +
-        '<span class="bag-qty">' + q + 'x</span><span class="bag-name">' + itemName(id) + '</span></button>';
+      html += '<button type="button" class="bag-slot' + (id === bagSel ? ' sel' : '') + '" data-id="' + esc(id) + '" aria-label="' + esc(itemName(id)) + ' ' + q + 'x">' +
+        '<span class="bag-pic"><img src="' + esc(itemImg(id)) + '" alt=""></span>' +
+        '<span class="bag-qty">' + q + 'x</span><span class="bag-name">' + esc(itemName(id)) + '</span></button>';
     }
     for (let i = entries.length; i < BAG_SLOTS; i++) html += '<div class="bag-slot empty" aria-hidden="true"></div>';
     $('bag-list').innerHTML = html;
@@ -1341,9 +1439,9 @@
     const box = $('bag-detail');
     if (!bagSel) { box.innerHTML = '<p class="bag-hint">Ketuk barang untuk melihat detail dan memakannya.</p>'; return; }
     const p = productOf(bagSel), drink = !!p && p.cat === 'Minuman';
-    box.innerHTML = '<span class="bag-pic bag-pic-lg"><img src="' + itemImg(bagSel) + '" alt=""></span>' +
-      '<span class="bag-info"><b>' + itemName(bagSel) + '</b><small>' + (drink ? 'Minuman' : 'Makanan') + ' · Jumlah ' + G.inv[bagSel] + '</small></span>' +
-      '<button class="eat" type="button" data-id="' + bagSel + '">' + (drink ? 'Minum' : 'Makan') + '</button>';
+    box.innerHTML = '<span class="bag-pic bag-pic-lg"><img src="' + esc(itemImg(bagSel)) + '" alt=""></span>' +
+      '<span class="bag-info"><b>' + esc(itemName(bagSel)) + '</b><small>' + (drink ? 'Minuman' : 'Makanan') + ' · Jumlah ' + G.inv[bagSel] + '</small></span>' +
+      '<button class="eat" type="button" data-id="' + esc(bagSel) + '">' + (drink ? 'Minum' : 'Makan') + '</button>';
   }
 
   // Aqua dan Oreo wajib disimpan untuk quest Sakura (tahap 1).
@@ -1395,7 +1493,7 @@
     }
     if (Math.abs(pc - STORE_DOOR_X) < 120) return { label: 'Masuk Toko', run: enterStore };
     if (Math.abs(pc - (NPC.x + 22)) < 110) return { label: 'Bicara', run: talkNPC };
-    if (Math.abs(pc - MOM_X) < 110) return { label: 'Berbicara', run: talkMom };
+    if (Math.abs(pc - momW.x) < 110) return { label: 'Berbicara', run: talkMom };
     if (Math.abs(pc - ENTRY_X) < 70) return { label: 'Masuk Gedung', run: enterBuilding };
     if (Math.abs(pc - FEST_DOOR_X) < 120) return { label: 'Festival Sekolah', run: enterFest };
     return null;
@@ -1474,6 +1572,10 @@
     f.affection = clamp(Math.round(Number(f.affection) || 0), 0, MAX_AFFECTION);
     if (!Array.isArray(f.used)) f.used = [];
     if (!Array.isArray(f.msgs)) f.msgs = [];
+    f.msgs = f.msgs.filter(m => m && typeof m === 'object' && typeof m.text === 'string').slice(-200);
+    f.pendingConfession = false; // status sementara, jangan sampai soft-lock setelah reload
+    f.dating = !!f.dating;
+    if (f.dating && !Number.isFinite(Number(f.datingAt))) f.datingAt = Date.now();
     if (!f.mem || typeof f.mem !== 'object') f.mem = {};
     if (!f.lastIdx || typeof f.lastIdx !== 'object') f.lastIdx = {};
     return f;
@@ -1803,7 +1905,7 @@
   }
   function cleanApiReply(raw) {
     let t = String(raw || '').split(/\n/)[0].trim();
-    const sentences = t.split(/(?<=[.!?])\s+/);
+    const sentences = t.match(/[^.!?]+[.!?]*/g) || [t]; // tanpa lookbehind (Safari lama)
     t = sentences.slice(0, 4).join(' ');
     t = t.replace(/^["'“”\s]+|["'“”\s]+$/g, '').replace(/^(aiko|mika|rina|kamu)\s*:\s*/i, '').trim();
     if (!t || t.length > 360) return null;
@@ -1898,6 +2000,7 @@
   document.querySelectorAll('.char-opt').forEach(b => b.addEventListener('click', () => setChar(b.dataset.char)));
   $('btn-cont').addEventListener('click', () => {
     if (loadGame()) { zoneIdx = -1; setScene('game'); toast('Lanjut dari posisi terakhir'); }
+    else toast('Save tidak bisa dibaca. Mulai New Game, ya.');
   });
   $('btn-resume').addEventListener('click', () => setScene('game'));
   $('btn-menu').addEventListener('click', () => { saveGame(); setScene('title'); });
@@ -2064,7 +2167,12 @@
     let ground = gnd();
     if (inRoom) ground = Math.min(ground, roomTopBelow(prevFeet));
     if (P.y + P.h >= ground) {
-      if (!P.ground) P.landT = 0.14;
+      if (!P.ground) {
+        P.landT = 0.14;
+        for (let i = 0; i < 5; i++) puffs.push({ x: P.x + P.w / 2 + (Math.random() - 0.5) * 34,
+          y: ground - 3, vx: (Math.random() - 0.5) * 70, vy: -10 - Math.random() * 22,
+          t: 0, life: 0.5, r: 4 + Math.random() * 4 });
+      }
       P.y = ground - P.h; P.vy = 0; P.ground = true;
     } else P.ground = false;
     P.landT = Math.max(0, P.landT - dt);
@@ -2089,15 +2197,57 @@
     // HP, dan dialog ikut membekukannya. Baru masuk stasiun = kereta mulai
     // datang dari jauh lagi, bukan teleport ke tengah siklus.
     if (picLoc === 'stasiun') {
-      if (!wasStasiun) { Train.reset(stationTrain); stY = Train.PLATFORM_DEFAULT_Y; }
+      if (!wasStasiun) { Train.reset(stationTrain); stY = Train.PLATFORM_DEFAULT_Y; lastTrainPhase = stationTrain.phase; ST_PASSENGERS.forEach(p => NpcLife.resetStationPassenger(p)); }
       if (!frozen && !dlg) Train.step(stationTrain, dt);
+      // Pengumuman stasiun mengikuti fase kereta.
+      if (stationTrain.phase !== lastTrainPhase) {
+        const ann = { arriving: '🔔 Kereta menuju Kota akan segera tiba di Peron 1. Berdiri di belakang garis kuning, ya!',
+          dwell: '🚆 Kereta tiba di Peron 1. Silakan naik dengan tertib.',
+          departing: '🚆 Kereta berangkat. Hati-hati di perjalanan!',
+          gone: null }[stationTrain.phase];
+        if (ann) toast(ann);
+        lastTrainPhase = stationTrain.phase;
+      }
     }
     wasStasiun = picLoc === 'stasiun';
+
+    // Debu kaki: muncul berkala saat lari di tanah.
+    puffT -= dt;
+    if (P.ground && Math.abs(P.vx) > 240 && puffT <= 0) {
+      puffT = 0.13;
+      puffs.push({ x: pc - P.face * 12, y: P.y + P.h - 3, vx: -P.face * (18 + Math.random() * 22),
+        vy: -14 - Math.random() * 16, t: 0, life: 0.55, r: 4 + Math.random() * 4 });
+    }
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 26 * dt;
+      if (p.t >= p.life) puffs.splice(i, 1);
+    }
+    if (emoteT > 0) emoteT = Math.max(0, emoteT - dt);
+    for (let i = hearts.length - 1; i >= 0; i--) {
+      hearts[i].t += dt;
+      if (hearts[i].t > 1.4) hearts.splice(i, 1);
+    }
 
     if (!indoor() && !inPic()) {
       NpcLife.stepNpc(NPC, dt, { playerX: pc, minute: time, day: G.day, worldW: W, weather: NpcLife.weatherAt(G.day, time) });
       const zi = ZONES.reduce((a, z, i) => (P.x >= z[1] ? i : a), 0);
       if (zi !== zoneIdx) { zoneIdx = zi; showZone(ZONES[zi][0]); }
+    }
+
+    // NPC pengelana hanya bergerak di lokasi aktif (beku saat dialog/pause).
+    if (!frozen && !dlg) {
+      const psx = inPic() ? playerSceneX() : pc;
+      const stepW = w => NpcLife.stepWanderer(w, dt, { playerX: psx });
+      if (picLoc === 'fest') { stepW(WANDERERS.fest_f); stepW(WANDERERS.fest_m); }
+      else if (picLoc === 'beach') { stepW(WANDERERS.beach_m); stepW(WANDERERS.beach_f); }
+      else if (picLoc === 'mall') stepW(WANDERERS.guard);
+      else if (picLoc === 'hotel1' || picLoc === 'hotel2') stepW(HOTEL_NPCS[picLoc].w);
+      else if (picLoc === 'stasiun') {
+        for (const p of ST_PASSENGERS) NpcLife.stepStationPassenger(p, dt, {
+          trainPhase: stationTrain.phase, playerX: psx, playerY: stY,
+          resolve: (x, y, ox, oy) => Train.resolveStation(x, y, ox, oy, 12) });
+      }
+      if (!indoor() && !inPic()) NpcLife.stepWanderer(momW, dt, { playerX: pc });
     }
 
     const rainEnv = { minute: time, day: G.day, worldW: W, playerX: pc, weather: NpcLife.weatherAt(G.day, time), outdoor: !indoor() && !inPic(), view: { left: cam, right: cam + VW } };
@@ -2224,6 +2374,68 @@
       left + 422 * sx, 105, 23 * sx, 247);
   }
 
+  // Tidur di kasur: napas pelan (badan naik-turun halus) + huruf Zzz yang
+  // melayang naik dan memudar. Cewek: kepala di kiri di atas bantal, badan
+  // memanjang ke kanan di atas kasur (sebelumnya terbalik sampai ke meja).
+  function drawSleep(boySleep) {
+    const im = boySleep ? IMG.b_sleep : IMG.sleep;
+    const w = roomWidth() * (boySleep ? BOY_SLEEP_LEN : 0.22), h = w * im.naturalHeight / im.naturalWidth;
+    const breathe = Math.sin(sleepT * 1.6); // ~2,5 dtk per napas
+    const bobY = breathe * 1.6;
+    const squash = 1 + breathe * 0.018;
+    g.save();
+    if (boySleep) {
+      g.translate(rx(SLEEP_HEAD_X), SLEEP_Y + bobY);
+      g.rotate(BOY_SLEEP_TILT);
+      g.scale(1, squash);
+      g.drawImage(im, -0.9 * w, -BOY_SLEEP_TOP * h, w, h);
+    } else {
+      g.translate(rx(0.115), 302 + bobY);
+      g.rotate(-0.04);
+      g.scale(1, squash);
+      g.drawImage(im, 0, 0, w, h);
+    }
+    g.restore();
+    // Zzz di atas kepala.
+    const headX = boySleep ? rx(0.335) : rx(0.155), headY = boySleep ? 292 : 300;
+    g.save();
+    g.fillStyle = '#cfe0ff';
+    g.textAlign = 'center';
+    for (let i = 0; i < 3; i++) {
+      const ph = (sleepT * 0.45 + i / 3) % 1;
+      g.globalAlpha = Math.sin(ph * Math.PI) * 0.9;
+      g.font = 'bold ' + Math.round(13 + ph * 15) + 'px sans-serif';
+      g.fillText('Z', headX + ph * 26, headY - ph * 52);
+    }
+    g.restore();
+  }
+
+  // NPC menoleh ke pemain saat emote lambaian dan pemain cukup dekat.
+  function npcFace(w, screenX) {
+    if (emoteT > 0 && Math.abs(P.x + P.w / 2 - screenX) < 260)
+      return (P.x + P.w / 2) < screenX ? -1 : 1;
+    return w.face;
+  }
+  function drawWanderer(img, w, groundY) {
+    const x = sceneX(w.x);
+    drawImg(img, 1 / 3, x, groundY, npcFace(w, x),
+      w.moving ? -Math.abs(Math.sin(w.anim)) * 3 : 0,
+      w.moving ? Math.sin(w.anim * 0.5) * 0.03 : 0, !w.moving, '');
+  }
+  function drawStationPassengers(behindPlayer) {
+    for (const p of ST_PASSENGERS) {
+      if (!NpcLife.stationPassengerVisible(p)) continue;
+      if ((p.y < stY) !== behindPlayer) continue;
+      const x = sceneX(p.x);
+      g.save();
+      g.globalAlpha = p.alpha;
+      drawImg(ST_PASSENGER_IMG[p.id], (1 / 3) * Train.platformScale(p.y), x, p.y, npcFace(p, x),
+        p.moving ? -Math.abs(Math.sin(p.anim)) * 3 * Train.platformScale(p.y) : 0,
+        p.moving ? Math.sin(p.anim * 0.5) * 0.03 : 0, !p.moving, '');
+      g.restore();
+    }
+  }
+
   function render() {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#0b1020';
@@ -2233,15 +2445,19 @@
     if (inPic()) {
       drawSceneImg(PIC_IMG[picLoc], festLeft(), festWidth());
       if (picLoc === 'fest') {
-        for (const key of Object.keys(FEST_NPC_X)) {
-          drawImg(key === 'female_npc' ? 'fnpc_f' : 'fnpc_m', 1 / 3, fx(FEST_NPC_X[key]), FEST_GROUND, 1, 0, 0, true, '');
-        }
+        drawWanderer('fnpc_f', WANDERERS.fest_f, FEST_GROUND);
+        drawWanderer('fnpc_m', WANDERERS.fest_m, FEST_GROUND);
       } else if (picLoc === 'beach') {
-        for (const n of BEACH_NPCS) drawImg(n.img, 1 / 3, fx(n.x), FEST_GROUND, 1, 0, 0, true, '');
+        drawWanderer('bnpc_m', WANDERERS.beach_m, FEST_GROUND);
+        drawWanderer('bnpc_f', WANDERERS.beach_f, FEST_GROUND);
       } else if (picLoc === 'mall') {
-        for (const n of MALL_NPCS) drawImg(n.img, 1 / 3, fx(n.x), FEST_GROUND, 1, 0, 0, true, '');
+        drawWanderer('guard', WANDERERS.guard, FEST_GROUND);
+      } else if (picLoc === 'hotel1' || picLoc === 'hotel2') {
+        const hn = HOTEL_NPCS[picLoc];
+        drawWanderer(hn.img, hn.w, picGround());
       } else if (picLoc === 'stasiun') {
         drawStationTrain();
+        drawStationPassengers(true); // yang lebih jauh dari kamera, di belakang pemain
       }
     } else if (indoor()) {
       const bgImg = inRoom ? IMG.room : IMG.store;
@@ -2263,7 +2479,8 @@
         drawImg(wKey, walker.moving ? RAIN_WALK_S : 1 / 3, walker.x + 22, GROUND, walker.face, wBob, wLean, !walker.moving, '');
         g.globalAlpha = 1;
       }
-      drawImg('mom', 1 / 3, MOM_X, GROUND, 1, 0, 0, true, '');
+      drawImg('mom', 1 / 3, momW.x, GROUND, npcFace(momW, momW.x), momW.moving ? -Math.abs(Math.sin(momW.anim)) * 3 : 0,
+        momW.moving ? Math.sin(momW.anim * 0.5) * 0.03 : 0, !momW.moving, '');
       drawFestSign();
     }
 
@@ -2271,24 +2488,33 @@
     const A = animOf(P.state);
     const pBob = A.bob ? -Math.abs(Math.sin(P.anim)) * 3 * A.bob : 0;
     const boySleep = charSel === 'boy' && IMG.b_sleep;
-    if (sleeping && (boySleep || IMG.sleep)) {
-
-      const im = boySleep ? IMG.b_sleep : IMG.sleep;
-      const w = roomWidth() * (boySleep ? BOY_SLEEP_LEN : SLEEP_LEN), h = w * im.naturalHeight / im.naturalWidth;
-
+    if (sleeping && (boySleep || IMG.sleep)) drawSleep(boySleep);
+    else if (!sleeping) {
+      const emoteBob = emoteT > 0 ? -Math.abs(Math.sin((1.2 - emoteT) * 9)) * 7 : 0;
+      drawImg(charFrame(A.frames[frameIdx(A)]), indoor() ? A.s * INDOOR_SCALE : picLoc === 'stasiun' ? A.s * Train.platformScale(stY) : A.s, P.x + P.w / 2, P.y + P.h, P.face, pBob + emoteBob, A.lean + (emoteT > 0 ? Math.sin((1.2 - emoteT) * 9) * 0.05 : 0), A.breathe, '');
+    }
+    if (picLoc === 'stasiun') drawStationPassengers(false); // yang di depan pemain
+    // Debu kaki + hati emote.
+    if (puffs.length) {
       g.save();
-      g.translate(rx(SLEEP_HEAD_X), SLEEP_Y);
-      g.rotate(boySleep ? BOY_SLEEP_TILT : SLEEP_TILT);
-      if (boySleep) {
-
-        g.drawImage(im, -0.9 * w, -BOY_SLEEP_TOP * h, w, h);
-      } else {
-        g.scale(-1, 1);
-        g.drawImage(im, 0, -0.45 * h, w, h);
+      for (const p of puffs) {
+        g.globalAlpha = (1 - p.t / p.life) * 0.35;
+        g.fillStyle = '#e8e2d4';
+        g.beginPath(); g.ellipse(p.x, p.y, p.r * (1 + p.t * 1.6), p.r * 0.55 * (1 + p.t), 0, 0, Math.PI * 2); g.fill();
       }
       g.restore();
     }
-    else if (!sleeping) drawImg(charFrame(A.frames[frameIdx(A)]), indoor() ? A.s * INDOOR_SCALE : picLoc === 'stasiun' ? A.s * Train.platformScale(stY) : A.s, P.x + P.w / 2, P.y + P.h, P.face, pBob, A.lean, A.breathe, '');
+    if (hearts.length) {
+      g.save();
+      g.textAlign = 'center';
+      for (const hrt of hearts) {
+        if (hrt.t < 0) continue;
+        g.globalAlpha = Math.sin(Math.min(1, hrt.t / 1.4) * Math.PI);
+        g.font = Math.round(15 + hrt.t * 7) + 'px sans-serif';
+        g.fillText(hrt.ch, hrt.x + Math.sin(hrt.t * 5 + hrt.seed) * 6, hrt.y - hrt.t * 44);
+      }
+      g.restore();
+    }
 
     if (!indoor()) {
       g.fillStyle = 'rgba(255,255,255,.75)';
@@ -2362,15 +2588,21 @@
 
   let last = performance.now();
   function loop(now) {
+    // Jadwalkan frame berikut DULU: satu error runtime tidak boleh
+    // membekukan game selamanya.
+    requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (scene === 'game') { if (!phoneOpen) update(dt); updateHUD(); updateWeatherFx(dt); }
-    else if (scene === 'title') { cam = (cam + dt * 40) % Math.max(1, W - VW); }
-    render();
-    requestAnimationFrame(loop);
+    try {
+      if (scene === 'game') { if (!phoneOpen) update(dt); updateHUD(); updateWeatherFx(dt); }
+      else if (scene === 'title') { cam = (cam + dt * 40) % Math.max(1, W - VW); }
+      render();
+    } catch (err) { console.error('Frame error (game lanjut):', err); }
   }
 
   Promise.all([...loading, loadConfig(), loadFestival()]).then(() => {
+    // Tombol title baru aktif setelah aset+config+festival siap.
+    for (const id of ['btn-new', 'btn-char', 'btn-confirm']) $(id).disabled = false;
     setScene('title');
     requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
   });

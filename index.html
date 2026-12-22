@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Our City Days</title>
+  <meta name="description" content="Our City Days — game kota santai: jalan-jalan, festival, pantai, mall, hotel, dan stasiun kereta.">
+  <meta name="theme-color" content="#ff8fc0">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%B8%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -287,15 +290,16 @@
       <button data-k="run" aria-label="Lari">RUN</button>
       <button data-k="jump" aria-label="Lompat">JUMP</button>
       <button data-k="int" aria-label="Interaksi">E</button>
+      <button data-k="wave" aria-label="Lambaikan tangan">👋</button>
     </div>
   </div>
 
   <section id="title" class="screen title">
     <div class="panel">
       <div id="title-main">
-        <button id="btn-new" class="btn">New Game</button>
-        <button id="btn-cont" class="btn">Continue</button>
-        <button id="btn-char" class="btn">Ganti Character</button>
+        <button id="btn-new" class="btn" disabled>New Game</button>
+        <button id="btn-cont" class="btn" disabled>Continue</button>
+        <button id="btn-char" class="btn" disabled>Ganti Character</button>
       </div>
       <div id="title-char" hidden>
         <p class="char-head">Pilih character</p>
@@ -303,7 +307,7 @@
           <button class="char-opt" type="button" data-char="girl"><img src="assets/idle.png" alt="" /><span>Perempuan</span></button>
           <button class="char-opt" type="button" data-char="boy"><img src="assets/boy/idle.png" alt="" /><span>Laki-laki</span></button>
         </div>
-        <button id="btn-confirm" class="btn" type="button">Konfirmasi</button>
+        <button id="btn-confirm" class="btn" disabled type="button">Konfirmasi</button>
         <button id="btn-char-back" class="btn" type="button">Kembali</button>
       </div>
       <p class="hint">A/D atau ◀ ▶ · Space: lompat · Shift: lari · S: jongkok · E: interaksi · B: tas · Esc: pause</p>
@@ -323,6 +327,7 @@
   <script src="npc-life.js"></script>
   <script src="train.js"></script>
   <script src="station-assets.js"></script>
+  <script src="girl-assets.js"></script>
   <script src="game.js"></script>
   <script src="kb.js"></script>
   <script type="module" src="firebase.js"></script>

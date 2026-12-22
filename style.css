@@ -110,8 +110,8 @@ body.touch .prompt{bottom:132px}
 
 .shop{position:absolute;right:10px;top:64px;bottom:10px;width:min(280px,34vw);display:flex;flex-direction:column;overflow:hidden;
   border-radius:18px;background:rgba(246,250,255,.97);border:2px solid #7aa9f0;
-  transform:translateX(calc(100% + 24px));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
-.shop.open{transform:none}
+  transform:translateX(calc(100% + 24px));visibility:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),visibility 0s .35s}
+.shop.open{transform:none;visibility:visible;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .shop header{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;
   background:linear-gradient(135deg,#2c5fd0,#4f8ff5);color:#fff}
 .shop header h3{margin:0;font-size:13px}

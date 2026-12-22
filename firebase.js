@@ -50,8 +50,10 @@ function writeLocal(raw, at) {
 
 async function push(raw) {
   const at = Date.now();
-  try { localStorage.setItem(META_KEY, String(at)); } catch (e) { }
   await setDoc(doc(db, 'saves', uid), { data: raw, updatedAt: at });
+  // Stempel lokal hanya maju setelah push benar-benar berhasil, supaya
+  // save lokal yang lebih baru tidak tertimpa data cloud yang lebih lama.
+  try { localStorage.setItem(META_KEY, String(at)); } catch (e) { }
 }
 
 function flushPending() {
@@ -63,9 +65,16 @@ function flushPending() {
 
 window.cloudSave = raw => {
   pending = raw;
+  // Tandai save lokal ini sebagai yang terbaru sejak sekarang juga.
+  try { localStorage.setItem(META_KEY, String(Date.now())); } catch (e) { }
   clearTimeout(timer);
   timer = setTimeout(flushPending, 1500);
 };
+// Jangan sampai push tertunda hilang saat tab ditutup/disembunyikan.
+window.addEventListener('pagehide', flushPending);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushPending();
+});
 
 function paintLogin(user) {
   if (!loginBtn || !loginText) return;
@@ -92,17 +101,23 @@ async function loginGoogle() {
     else await signInWithPopup(auth, provider);
     paintLogin(auth.currentUser);
   } catch (err) {
-    if (err.code === 'auth/credential-already-in-use') {
-      const cred = GoogleAuthProvider.credentialFromError(err);
-      await signInWithCredential(auth, cred);
-      paintLogin(auth.currentUser);
-    } else if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
-      if (user) await linkWithRedirect(user, provider);
-      else await signInWithRedirect(auth, provider);
-    } else if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
-      paintLogin(auth.currentUser);
-    } else {
-      console.warn('Login Google gagal.', err);
+    try {
+      if (err.code === 'auth/credential-already-in-use') {
+        const cred = GoogleAuthProvider.credentialFromError(err);
+        if (!cred) throw err;
+        await signInWithCredential(auth, cred);
+        paintLogin(auth.currentUser);
+      } else if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
+        if (user) await linkWithRedirect(user, provider);
+        else await signInWithRedirect(auth, provider);
+      } else if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
+        paintLogin(auth.currentUser);
+      } else {
+        console.warn('Login Google gagal.', err);
+        flashLogin('Gagal, coba lagi');
+      }
+    } catch (err2) {
+      console.warn('Login Google gagal.', err2);
       flashLogin('Gagal, coba lagi');
     }
   } finally {

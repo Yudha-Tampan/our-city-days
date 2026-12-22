@@ -146,3 +146,28 @@
 
 ## Tes
 - Tes `train.test.js` bertambah 2: puncak lompat sebanding skala kedalaman (simulasi fisika), dan bangku/tiang tidak bisa ditembus di kedalaman mana pun (simulasi jalan) sementara lewat di depannya tetap bisa. Total 49 tes lulus.
+
+# Our City Days — v85
+
+## Ditambahkan
+- Karakter perempuan kini punya set animasi lengkap seperti laki-laki: jalan 8 frame, lari 8 frame (grounded, satu kaki selalu menapak, tanpa fase melayang), lompat/jatuh/mendarat, jongkok, dan jalan lemas 8 frame. Frame ditanam sebagai data URI di `girl-assets.js`.
+- Animasi tidur untuk kedua karakter: badan naik-turun pelan mengikuti napas dan huruf Zzz melayang naik lalu memudar di atas kepala. Posisi tidur perempuan diperbaiki ke atas kasur (sebelumnya terbalik sampai ke meja).
+- NPC kini bergerak di semua lokasi: panitia festival, pengunjung pantai, satpam mall (patroli), dan tamu hotel berjalan-jalan, berhenti dan menoleh saat pemain dekat; prompt Bicara mengikuti posisi mereka. Ibu di jalan utama juga berjalan santai di sekitar tempatnya.
+- Stasiun Kota kini punya 3 penumpang: satu menunggu lalu naik saat kereta berhenti, satu turun dari kereta lalu jalan ke pintu keluar, dan satu menunggu kereta berikutnya. Mereka menghormati garis kuning, tiang, dan bangku, dan bisa diajak bicara saat menunggu.
+- Pengumuman stasiun: toast saat kereta akan tiba, tiba di Peron 1, dan berangkat.
+- Emote lambaian tangan (tombol 👋 atau tombol V): karakter melompat kecil gembira, hati/not melayang, NPC terdekat menoleh.
+- Debu kaki saat lari dan saat mendarat dari lompat.
+
+## Diperbaiki
+- Tombol keluar di Stasiun Kota kini berfungsi (Kembali Pulang); sebelumnya tidak melakukan apa-apa.
+- Crash pada NPC pejalan hujan di layar sangat sempit diperbaiki, dan satu error runtime tidak lagi membekukan game selamanya (frame berikutnya selalu dijadwalkan).
+- Soft-lock tombol PACARAN setelah reload di tengah pengakuan diperbaiki; riwayat chat dibatasi 200 pesan.
+- Save kini disanitasi (uang/level/EXP, isi tas, kepemilikan kamar) dan interpolasi toko/tas di-escape; save rusak memberi pesan, bukan diam saja.
+- Cloud save tidak lagi menimpa progres lokal yang lebih baru: stempel waktu hanya maju setelah push berhasil, push tertunda di-flush saat tab ditutup, dan error login Google tidak lagi membuat tombol macet.
+- Tombol menu utama nonaktif sampai aset/config/festival siap, dan satu gambar yang macet tidak lagi menggagalkan boot (timeout 9 detik).
+- Panel toko tidak lagi bisa difokus/dibeli dari luar layar dengan keyboard.
+- API chat kini memeriksa origin dan membatasi 20 permintaan/menit per IP; server lokal tidak lagi crash pada URL rusak dan tidak menyajikan file internal; `.vercelignore` ditambahkan.
+- Thumbnail portal stasiun tidak lagi menanam data URI 200KB; regex lookbehind yang membuat game gagal total di Safari lama diganti; favicon, meta description/theme-color, dan aria-live untuk toast ditambahkan.
+
+## Tes
+- Tes `npc-life.test.js` bertambah 15: NPC pengelana (batas, idle/jalan, menoleh, pause dekat pemain, kedalaman + garis kuning, terhalang tiang), ibu, dan siklus penumpang stasiun (naik/turun/menunggu, ketinggalan kereta, reset). Total 64 tes lulus.
