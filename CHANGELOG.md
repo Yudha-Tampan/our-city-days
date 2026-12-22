@@ -97,3 +97,9 @@
 
 ## Diperbaiki
 - NPC pemegang payung (pria, pagi saat hujan) tidak lagi keluar dari layar saat berjalan. Sebelumnya NPC bisa berjalan jauh di luar layar, sehingga terlihat tiba-tiba hilang lalu muncul lagi dari tepi. Kini NPC berpatroli bolak-balik di dalam area layar pemain.
+
+# Our City Days — v79
+
+## Ditambahkan
+- Lokasi baru: Stasiun Kota (peron 1). Bisa dituju lewat aplikasi Portal di HP.
+- Animasi kereta di stasiun: kereta datang dari kiri, berhenti di peron, lalu berangkat ke kanan sambil membesar, lalu jeda sebelum kereta berikutnya.

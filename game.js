@@ -68,8 +68,8 @@
   const FEST_NPC_X = { female_npc: 0.42, male_npc: 0.56 };
   const FEST_NPC_KEYS = Object.keys(FEST_NPC_X);
 
-  const PIC_NAMES = ['fest', 'fpantai', 'beach', 'mall', 'hotel1', 'hotel2'];
-  const PIC_IMG = { fest: 'fest', fpantai: 'fpantai', beach: 'beach', mall: 'mall', hotel1: 'hotel1', hotel2: 'hotel2' };
+  const PIC_NAMES = ['fest', 'fpantai', 'beach', 'mall', 'hotel1', 'hotel2', 'stasiun'];
+  const PIC_IMG = { fest: 'fest', fpantai: 'fpantai', beach: 'beach', mall: 'mall', hotel1: 'hotel1', hotel2: 'hotel2', stasiun: 'station' };
   const FP_STALLS = [{ id: 'es_kelapa_muda', at: 0.15, color: '#2fb5a0' }];
   const BEACH_NPCS = [
     { img: 'bnpc_m', x: 0.40, name: 'Pengunjung Pantai', lines: ['Pantainya cerah banget hari ini!', 'Enak juga duduk santai sambil lihat ombak.'],
@@ -126,6 +126,7 @@
     bnpc_m: 'assets/beach-npc-male.png', bnpc_f: 'assets/beach-npc-female.png'
   });
   Object.assign(FILES, { portal_fx: 'assets/portal-effect.png' });
+  Object.assign(FILES, { station: 'assets/stasiun.jpg', station_train: 'assets/kereta-stasiun.png' });
   Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png', rain_m: 'assets/rain-npc-boy.png' });
   // NPC payung yang berjalan: 8 frame dari video umbrella walk (latar transparan). Dipakai saat moving.
   for (let n = 1; n <= 8; n++) FILES['rain_w' + n] = 'assets/rain-npc-walk_' + n + '.png';
@@ -1186,7 +1187,8 @@
     { id: 'fest', name: 'Festival Sekolah', tag: 'Tempat festival sekolah', base: 'fest' },
     { id: 'fpantai', name: 'Festival Pantai', tag: 'Stand es kelapa muda', base: 'fpantai' },
     { id: 'beach', name: 'Pantai', tag: 'Pantai dengan pengunjung', base: 'beach' },
-    { id: 'mall', name: 'City Mall', tag: 'Depan City Mall', base: 'mall' }
+    { id: 'mall', name: 'City Mall', tag: 'Depan City Mall', base: 'mall' },
+    { id: 'stasiun', name: 'Stasiun Kota', tag: 'Peron 1 stasiun', base: 'station' }
   ];
   let portalFx = null;
   const portalBusy = () => !!portalFx && performance.now() - portalFx.t < PORTAL_MS;
@@ -2107,6 +2109,32 @@
     g.restore();
   }
 
+  // Kereta di Stasiun Kota: datang dari kiri, berhenti di peron, lalu berangkat ke kanan sambil membesar.
+  // Posisi dihitung dari waktu (tanpa state), jadi selalu mulai dari awal saat masuk lokasi.
+  const ST_CYCLE = 16, ST_ARRIVE = 4, ST_STOP_END = 8, ST_DEPART = 13;
+  const ST_TRAIN_X = 442, ST_START_X = -300, ST_END_X = 1200, ST_BASE_Y = 371, ST_DESIGN_W = 247;
+  const stEaseOut = s => 1 - Math.pow(1 - s, 3);
+  const stEaseIn = s => s * s;
+  function drawStationTrain() {
+    const im = IMG.station_train;
+    if (!im) return;
+    const k = (performance.now() / 1000) % ST_CYCLE;
+    if (k >= ST_DEPART) return; // jeda kosong sebelum kereta berikutnya
+    let x = ST_TRAIN_X, sc = 1;
+    if (k < ST_ARRIVE) {
+      x = ST_START_X + (ST_TRAIN_X - ST_START_X) * stEaseOut(k / ST_ARRIVE);
+    } else if (k >= ST_STOP_END) {
+      const s = (k - ST_STOP_END) / (ST_DEPART - ST_STOP_END);
+      x = ST_TRAIN_X + (ST_END_X - ST_TRAIN_X) * stEaseIn(s);
+      sc = 1 + 0.5 * s;
+    }
+    const sx = festWidth() / 960;
+    const ds = ST_DESIGN_W / im.naturalWidth;
+    const dw = im.naturalWidth * ds * sc * sx;
+    const dh = im.naturalHeight * ds * sc;
+    g.drawImage(im, festLeft() + x * sx, ST_BASE_Y - dh, dw, dh);
+  }
+
   function render() {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#0b1020';
@@ -2123,6 +2151,8 @@
         for (const n of BEACH_NPCS) drawImg(n.img, 1 / 3, fx(n.x), FEST_GROUND, 1, 0, 0, true, '');
       } else if (picLoc === 'mall') {
         for (const n of MALL_NPCS) drawImg(n.img, 1 / 3, fx(n.x), FEST_GROUND, 1, 0, 0, true, '');
+      } else if (picLoc === 'stasiun') {
+        drawStationTrain();
       }
     } else if (indoor()) {
       const bgImg = inRoom ? IMG.room : IMG.store;
