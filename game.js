@@ -2112,7 +2112,9 @@
   // Kereta di Stasiun Kota: datang dari kiri, berhenti di peron, lalu berangkat ke kanan sambil membesar.
   // Posisi dihitung dari waktu (tanpa state), jadi selalu mulai dari awal saat masuk lokasi.
   const ST_CYCLE = 16, ST_ARRIVE = 4, ST_STOP_END = 8, ST_DEPART = 13;
-  const ST_TRAIN_X = 442, ST_START_X = -300, ST_END_X = 1200, ST_BASE_Y = 371, ST_DESIGN_W = 247;
+  // Kereta mengikuti garis rel: rel miring ke arah kamera, jadi alas kereta turun saat bergerak ke kanan.
+  const ST_TRAIN_X = 442, ST_START_X = -300, ST_END_X = 1200, ST_DESIGN_W = 247;
+  const ST_BASE_Y = 354, ST_RAIL_SLOPE = 0.125; // y alas kereta di x awal, dan kemiringan rel
   const stEaseOut = s => 1 - Math.pow(1 - s, 3);
   const stEaseIn = s => s * s;
   function drawStationTrain() {
@@ -2132,7 +2134,8 @@
     const ds = ST_DESIGN_W / im.naturalWidth;
     const dw = im.naturalWidth * ds * sc * sx;
     const dh = im.naturalHeight * ds * sc;
-    g.drawImage(im, festLeft() + x * sx, ST_BASE_Y - dh, dw, dh);
+    const baseY = ST_BASE_Y + ST_RAIL_SLOPE * (x - ST_TRAIN_X);
+    g.drawImage(im, festLeft() + x * sx, baseY - dh, dw, dh);
   }
 
   function render() {

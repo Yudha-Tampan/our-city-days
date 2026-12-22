@@ -103,3 +103,8 @@
 ## Ditambahkan
 - Lokasi baru: Stasiun Kota (peron 1). Bisa dituju lewat aplikasi Portal di HP.
 - Animasi kereta di stasiun: kereta datang dari kiri, berhenti di peron, lalu berangkat ke kanan sambil membesar, lalu jeda sebelum kereta berikutnya.
+
+# Our City Days — v80
+
+## Diperbaiki
+- Kereta di Stasiun Kota kini berjalan tepat di atas rel. Sebelumnya alas kereta terlalu rendah dan melayang di depan rel. Saat berangkat, kereta juga mengikuti kemiringan rel.
