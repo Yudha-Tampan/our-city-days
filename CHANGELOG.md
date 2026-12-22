@@ -246,3 +246,14 @@
 
 ## Tes
 - Tes identitas baru: prioritas nama/email profil > identitas Auth > label belum login Google (`tests/admin.test.js` +4, `tests/backend.test.js` +1), dan tes struktural panel admin baru `tests/admin-ui.test.js` (6 tes: urutan/default tab, id kontrol unik di pane yang benar, banner tidak tersembunyi, layout tab/banner/footer tetap dengan isi scroll, cache-busting `?v=` seragam, header no-cache di `vercel.json`). Seluruh 108 tes lulus.
+
+# Our City Days — v93
+
+## Diperbaiki
+- Login Google tidak lagi hilang setelah refresh: sesi kini dipasang eksplisit ke penyimpanan lokal browser (`browserLocalPersistence`) saat boot dan sebelum login popup/redirect, jadi sesi bertahan melewati refresh, tutup tab, dan buka lagi sampai logout manual. Sebelumnya persistence tidak pernah dipasang eksplisit, hasil login redirect tidak ditunggu, dan status auth awal tidak ditunggu sebelum game memutuskan "belum login" — callback tanpa user langsung membuat sesi anonim dan tombol langsung menampilkan "Masuk Google", sehingga sesi Google yang sedang dipulihkan bisa tertimpa/terlihat hilang dan pemain disuruh login ulang.
+- Selama sesi dipulihkan tombol login menampilkan "Memulihkan sesi…" dan nonaktif, bukan ajakan login; setelah pulih, nama akun/panel admin langsung tersedia tanpa login ulang.
+- Sesi anonim sekarang hanya dibuat sebagai fallback tamu setelah pemulihan sesi awal selesai dan terbukti tidak ada user, dan tidak pernah menggantikan sesi Google. Login Google dari tamu anonim tetap menautkan akun yang sama (save cloud tamu tidak hilang); bila akun Google yang dipilih sudah punya save cloud sendiri, save cloud akun Google yang menang atas save lokal tamu.
+- Cache-busting dinaikkan ke `?v=93` untuk semua script dan `style.css`.
+
+## Tes
+- Tes baru `tests/auth.test.js` (11 tes: keputusan auth murni di `auth-logic.js` — belum restored selalu menunggu tanpa ajakan login, Google dipertahankan, tamu anonim dipertahankan, anonim hanya dibuat setelah restored dan tidak ada user; metode login link/sign-in/already; merge save termasuk save cloud Google menang saat pindah dari tamu; urutan boot persistence → redirect → authStateReady → anonim; `signInAnonymously` hanya lewat penjaga; UI awal "Memulihkan sesi…"). Seluruh 119 tes lulus.

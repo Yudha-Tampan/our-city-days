@@ -3,7 +3,8 @@ import { getAnalytics } from 'https://www.gstatic.com/firebasejs/10.14.1/firebas
 import {
   getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider,
   signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect,
-  signInWithCredential, getRedirectResult
+  signInWithCredential, getRedirectResult, setPersistence,
+  browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, setDoc, collection, getDocs, onSnapshot, runTransaction
@@ -14,6 +15,26 @@ import {
 // menyembunyikan panel di klien bukan pengaman.
 const ADMIN_EMAILS = ['yudhatampan977@gmail.com'];
 const AdminLogic = window.AdminLogic;
+// Keputusan auth murni dari auth-logic.js (dites di Node). Fallback kecil
+// bila file itu gagal dimuat, supaya login tidak ikut mati.
+const AuthLogic = window.AuthLogic || {
+  RESTORING_LABEL: 'Memulihkan sesi…',
+  classifyUser: user => (!user ? 'none' : (user.isAnonymous ? 'anon' : 'google')),
+  decideAuthAction: input => {
+    if (!input || !input.restored) return { action: 'wait', showLoginPrompt: false, label: 'Memulihkan sesi…' };
+    if (input.user && !input.user.isAnonymous) return { action: 'keep-google', showLoginPrompt: false, label: '' };
+    if (input.user) return { action: 'keep-anon-guest', showLoginPrompt: true, label: 'Masuk Google' };
+    return { action: 'sign-in-anonymous', showLoginPrompt: true, label: 'Masuk Google' };
+  },
+  decideLoginMethod: user => (!user ? 'sign-in' : (user.isAnonymous ? 'link' : 'already')),
+  decideSaveSync: o => {
+    if (o && o.hasRemote && o.remoteData && o.remoteData !== o.localData &&
+        (o.forceCloud || (!o.alreadyRestored && (Number(o.remoteAt) || 0) > (Number(o.localAt) || 0)))) {
+      return 'restore-cloud';
+    }
+    return o && o.localData ? 'push-local' : 'noop';
+  }
+};
 
 const firebaseConfig = {
   apiKey: "AIzaSyBJY5YyflNVbe05dwhiBLCVYXsosSVGtlc",
@@ -28,6 +49,10 @@ const firebaseConfig = {
 const SAVE_KEY = 'ourCityDays.v3';
 const META_KEY = 'ourCityDays.cloudAt';
 const RESTORED_KEY = 'ourCityDays.restored';
+// Ditandai sebelum pindah dari tamu anonim ke akun Google yang sudah ada
+// (credential-already-in-use): save cloud akun Google harus menang atas
+// save lokal tamu, bukan sebaliknya.
+const FORCE_CLOUD_KEY = 'ourCityDays.forceCloudRestore';
 
 const app = initializeApp(firebaseConfig);
 try { getAnalytics(app); } catch (e) { }
@@ -52,13 +77,22 @@ let unsubSave = null;
 // Saat banned: cloud save dimatikan dan game menampilkan overlay blokir.
 let banned = false;
 let unsubProfile = null;
+// Pemulihan sesi awal (v93): false sampai persistence lokal terpasang,
+// hasil login redirect selesai diproses, dan status auth awal menetap.
+// Selama false, UI menampilkan "Memulihkan sesi…" dan sesi anonim TIDAK
+// boleh dibuat — itulah yang dulu bisa menimpa sesi Google saat refresh.
+let authRestored = false;
+let anonSignInPromise = null;
+let authReadyPromise = null;
 
 const isAdminUser = user =>
   !!user && !user.isAnonymous && !!AdminLogic && AdminLogic.isAdminEmail(user.email, ADMIN_EMAILS);
 
 function emitAdminState() {
   window.adminState = {
-    ready: true,
+    // Belum ready selama sesi awal masih dipulihkan dan belum ada user:
+    // game tidak boleh menyimpulkan "bukan admin / belum login" dari sini.
+    ready: authRestored || !!currentUser,
     isAdmin: isAdminUser(currentUser),
     email: currentUser && !currentUser.isAnonymous ? (currentUser.email || '') : '',
     name: currentUser && !currentUser.isAnonymous ? (currentUser.displayName || '') : '',
@@ -85,6 +119,9 @@ window.banState = { banned: false, uid: null };
 // belum dikonfigurasi menjawab 503 { error: 'backend_not_configured' } —
 // pemanggil wajib fallback dengan anggun (lihat game.js).
 window.getIdToken = async () => {
+  // Tunggu pemulihan sesi selesai supaya token yang diambil token sesi
+  // Google hasil pemulihan, bukan kosong/anonim sesaat saat boot.
+  try { if (authReadyPromise) await authReadyPromise; } catch (e) { }
   try { if (auth.authStateReady) await auth.authStateReady(); } catch (e) { }
   const user = auth.currentUser || currentUser;
   if (!user) return null;
@@ -214,10 +251,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushPending();
 });
 
+function paintRestoring() {
+  if (!loginBtn || !loginText) return;
+  loginBtn.classList.remove('on');
+  loginBtn.disabled = true;
+  loginText.textContent = AuthLogic.RESTORING_LABEL;
+}
+
 function paintLogin(user) {
   if (!loginBtn || !loginText) return;
+  // Selama sesi masih dipulihkan, jangan pernah menampilkan ajakan login:
+  // user Google yang sesinya sedang dimuat terlihat seperti logout.
+  if (!authRestored && !user) { paintRestoring(); return; }
   const signedIn = !!user && !user.isAnonymous;
   loginBtn.classList.toggle('on', signedIn);
+  loginBtn.disabled = false;
   if (!signedIn) loginText.textContent = 'Masuk Google';
   else loginText.textContent = user.displayName ? 'Halo, ' + user.displayName.split(' ')[0] : 'Terhubung';
 }
@@ -228,25 +276,62 @@ function flashLogin(msg) {
   setTimeout(() => paintLogin(auth.currentUser), 2600);
 }
 
+function markForceCloudRestore() {
+  try {
+    sessionStorage.setItem(FORCE_CLOUD_KEY, '1');
+    sessionStorage.removeItem(RESTORED_KEY);
+  } catch (e) { }
+}
+function clearForceCloudRestore() {
+  try { sessionStorage.removeItem(FORCE_CLOUD_KEY); } catch (e) { }
+}
+
+// Pindah ke akun Google yang sudah ada dari kredensial hasil error
+// link/sign-in (auth/credential-already-in-use): save cloud akun Google
+// menang atas save lokal tamu (lihat FORCE_CLOUD_KEY).
+async function signInWithExistingGoogle(err) {
+  const cred = GoogleAuthProvider.credentialFromError(err);
+  if (!cred) throw err;
+  markForceCloudRestore();
+  try {
+    await signInWithCredential(auth, cred);
+  } catch (e) {
+    clearForceCloudRestore();
+    throw e;
+  }
+}
+
 async function loginGoogle() {
   if (!loginBtn || loginBtn.disabled) return;
+  // Klik hanya mungkin setelah pemulihan selesai (tombol nonaktif selama
+  // "Memulihkan sesi…"), tapi tunggu juga di sini untuk kepastian.
+  try { if (authReadyPromise) await authReadyPromise; } catch (e) { }
   const user = auth.currentUser;
-  if (user && !user.isAnonymous) return;
+  const method = AuthLogic.decideLoginMethod(user);
+  if (method === 'already') { paintLogin(user); return; }
   loginBtn.disabled = true;
   loginText.textContent = 'Menghubungkan...';
   try {
-    if (user) await linkWithPopup(user, provider);
+    // Persistence lokal eksplisit sebelum login apa pun, supaya sesi
+    // Google bertahan melewati refresh/tutup tab/buka lagi.
+    await setPersistence(auth, browserLocalPersistence);
+    // Anonim ditautkan (link) ke uid yang sama: save cloud tamu tetap
+    // milik akun Google. Tanpa user: login biasa.
+    if (method === 'link') await linkWithPopup(user, provider);
     else await signInWithPopup(auth, provider);
     paintLogin(auth.currentUser);
   } catch (err) {
     try {
-      if (err.code === 'auth/credential-already-in-use') {
-        const cred = GoogleAuthProvider.credentialFromError(err);
-        if (!cred) throw err;
-        await signInWithCredential(auth, cred);
+      if (err.code === 'auth/credential-already-in-use' ||
+          err.code === 'auth/account-exists-with-different-credential') {
+        await signInWithExistingGoogle(err);
         paintLogin(auth.currentUser);
-      } else if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
-        if (user) await linkWithRedirect(user, provider);
+      } else if (err.code === 'auth/popup-blocked' ||
+                 err.code === 'auth/operation-not-supported-in-this-environment') {
+        // Popup tidak bisa (mis. browser HP/in-app): fallback redirect.
+        // Persistence lokal di atas terbawa melewati redirect, dan hasil
+        // redirect ditunggu saat boot (initAuth) sebelum keputusan apa pun.
+        if (method === 'link') await linkWithRedirect(user, provider);
         else await signInWithRedirect(auth, provider);
       } else if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
         paintLogin(auth.currentUser);
@@ -259,13 +344,70 @@ async function loginGoogle() {
       flashLogin('Gagal, coba lagi');
     }
   } finally {
-    loginBtn.disabled = false;
+    if (authRestored) loginBtn.disabled = false;
   }
 }
 
 if (loginBtn) loginBtn.addEventListener('click', loginGoogle);
 
-getRedirectResult(auth).catch(err => console.warn('Hasil login redirect gagal.', err));
+// Sesi anonim hanya sebagai fallback tamu, dan hanya setelah pemulihan
+// sesi awal selesai + terbukti tidak ada user (keputusan AuthLogic).
+// Tidak pernah menggantikan sesi Google: bila ada user apa pun, berhenti.
+function ensureAnonymousGuest() {
+  const decision = AuthLogic.decideAuthAction({ restored: authRestored, user: auth.currentUser });
+  if (decision.action !== 'sign-in-anonymous') return Promise.resolve(false);
+  if (!anonSignInPromise) {
+    anonSignInPromise = signInAnonymously(auth)
+      .then(() => true)
+      .catch(err => { console.warn('Login anonim gagal.', err); return false; })
+      .finally(() => { anonSignInPromise = null; });
+  }
+  return anonSignInPromise;
+}
+
+// Boot auth v93, berurutan:
+// 1. tampilkan "Memulihkan sesi…" (bukan "Masuk Google");
+// 2. pasang persistence lokal eksplisit (browserLocalPersistence) —
+//    berlaku untuk sesi tersimpan saat ini dan login berikutnya,
+//    termasuk login redirect;
+// 3. tunggu hasil login redirect (bila baru kembali dari Google);
+// 4. tunggu status auth awal menetap (authStateReady);
+// 5. baru putuskan: pertahankan Google / pertahankan tamu anonim /
+//    buat sesi anonim sebagai fallback tamu.
+// Dulu langkah 2-4 tidak ditunggu: callback !user langsung membuat sesi
+// anonim dan tombol langsung menampilkan "Masuk Google", sehingga sesi
+// Google yang sedang dipulihkan bisa tertimpa/terlihat hilang saat refresh.
+async function initAuth() {
+  paintRestoring();
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch (err) {
+    console.warn('Memasang persistence lokal gagal.', err);
+  }
+  try {
+    await getRedirectResult(auth);
+  } catch (err) {
+    if (err && (err.code === 'auth/credential-already-in-use' ||
+                err.code === 'auth/account-exists-with-different-credential')) {
+      // Redirect menautkan tamu ke akun Google yang sudah ada: masuk ke
+      // akun itu, save cloud-nya yang menang.
+      try { await signInWithExistingGoogle(err); }
+      catch (err2) { console.warn('Login Google dari redirect gagal.', err2); }
+    } else {
+      console.warn('Hasil login redirect gagal.', err);
+    }
+  }
+  try {
+    if (auth.authStateReady) await auth.authStateReady();
+  } catch (err) { /* status awal tetap dibaca dari currentUser di bawah */ }
+  authRestored = true;
+  const decision = AuthLogic.decideAuthAction({ restored: true, user: auth.currentUser });
+  if (decision.action === 'sign-in-anonymous') {
+    await ensureAnonymousGuest();
+  }
+  paintLogin(auth.currentUser);
+  emitAdminState();
+}
 
 // --- Panel admin -----------------------------------------------------------
 // Hanya bisa dipakai akun admin; Firestore rules yang menegakkannya di server.
@@ -370,9 +512,20 @@ onAuthStateChanged(auth, async user => {
     if (unsubSave) { unsubSave(); unsubSave = null; }
     if (unsubProfile) { unsubProfile(); unsubProfile = null; }
     setBanned(false);
+    if (!authRestored) {
+      // Sesi awal masih dipulihkan (persistence/redirect/authStateReady
+      // belum selesai di initAuth): ini BUKAN bukti logout. Jangan
+      // tampilkan "Masuk Google" dan jangan buat sesi anonim yang bisa
+      // menimpa sesi Google yang sedang dimuat.
+      paintRestoring();
+      emitAdminState();
+      return;
+    }
+    // Pemulihan sudah selesai dan memang tidak ada user (mis. logout
+    // manual): tampilkan ajakan login, lalu fallback tamu anonim.
     paintLogin(null);
     emitAdminState();
-    signInAnonymously(auth).catch(err => console.warn('Login anonim gagal.', err));
+    ensureAnonymousGuest();
     return;
   }
   currentUser = user;
@@ -387,30 +540,48 @@ onAuthStateChanged(auth, async user => {
     const profile = await getDoc(doc(db, 'users', uid));
     setBanned(!!(profile.exists() && profile.data().banned === true));
   } catch (err) { /* profil belum bisa dibaca: anggap tidak diblokir */ }
-  if (banned) { startSaveListener(uid); return; }
+  if (banned) { clearForceCloudRestore(); startSaveListener(uid); return; }
   try {
     const snap = await getDoc(doc(db, 'saves', uid));
     const local = readLocal();
-    if (snap.exists()) {
-      const remote = snap.data();
+    const remote = snap.exists() ? snap.data() : null;
+    if (remote) {
       lastCloudData = remote.data || null;
       lastCloudAt = Number(remote.updatedAt) || 0;
-      const alreadyRestored = sessionStorage.getItem(RESTORED_KEY) === '1';
-      if (!alreadyRestored && remote.data && remote.updatedAt > localStamp() && remote.data !== local) {
-        writeLocal(remote.data, remote.updatedAt);
-        sessionStorage.setItem(RESTORED_KEY, '1');
-        window.__cloudReloading = true;
-        clearTimeout(timer);
-        pending = null;
-        location.reload();
-        return;
-      }
     }
+    // Aturan merge lama (cloud lebih baru menang) + forceCloud saat baru
+    // pindah dari tamu ke akun Google yang sudah punya save cloud.
+    let forceCloud = false;
+    try { forceCloud = sessionStorage.getItem(FORCE_CLOUD_KEY) === '1'; } catch (e) { }
+    const sync = AuthLogic.decideSaveSync({
+      hasRemote: !!remote,
+      remoteData: remote ? remote.data : null,
+      remoteAt: remote ? remote.updatedAt : 0,
+      localData: local,
+      localAt: localStamp(),
+      alreadyRestored: sessionStorage.getItem(RESTORED_KEY) === '1',
+      forceCloud: forceCloud && !user.isAnonymous
+    });
+    if (sync === 'restore-cloud') {
+      writeLocal(remote.data, remote.updatedAt);
+      sessionStorage.setItem(RESTORED_KEY, '1');
+      clearForceCloudRestore();
+      window.__cloudReloading = true;
+      clearTimeout(timer);
+      pending = null;
+      location.reload();
+      return;
+    }
+    clearForceCloudRestore();
     sessionStorage.removeItem(RESTORED_KEY);
-    if (local) await push(local);
+    if (sync === 'push-local') await push(local);
     flushPending();
   } catch (err) {
     console.warn('Sinkronisasi cloud gagal, game tetap memakai penyimpanan lokal.', err);
   }
   startSaveListener(uid);
 });
+
+// Mulai pemulihan sesi setelah listener terpasang, supaya tidak ada
+// perubahan status yang terlewat selama boot.
+authReadyPromise = initAuth();
