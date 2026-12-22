@@ -126,7 +126,8 @@
     bnpc_m: 'assets/beach-npc-male.png', bnpc_f: 'assets/beach-npc-female.png'
   });
   Object.assign(FILES, { portal_fx: 'assets/portal-effect.png' });
-  Object.assign(FILES, { station: 'assets/stasiun.jpg', station_train: 'assets/kereta-stasiun.png' });
+  Object.assign(FILES, { station: 'assets/stasiun.jpg' });
+  for (let n = 0; n < 87; n++) FILES['strain_' + n] = 'assets/stasiun-kereta/' + String(n).padStart(2, '0') + '.webp';
   Object.assign(FILES, { mall: 'assets/bg-mall.jpg', mall_sore: 'assets/bg-mall-sore.jpg', mall_malam: 'assets/bg-mall-malam.jpg', guard: 'assets/guard-npc.png', rain_m: 'assets/rain-npc-boy.png' });
   // NPC payung yang berjalan: 8 frame dari video umbrella walk (latar transparan). Dipakai saat moving.
   for (let n = 1; n <= 8; n++) FILES['rain_w' + n] = 'assets/rain-npc-walk_' + n + '.png';
@@ -2109,33 +2110,116 @@
     g.restore();
   }
 
-  // Kereta di Stasiun Kota: datang dari kiri, berhenti di peron, lalu berangkat ke kanan sambil membesar.
-  // Posisi dihitung dari waktu (tanpa state), jadi selalu mulai dari awal saat masuk lokasi.
-  const ST_CYCLE = 16, ST_ARRIVE = 4, ST_STOP_END = 8, ST_DEPART = 13;
-  // Kereta mengikuti garis rel: rel miring ke arah kamera, jadi alas kereta turun saat bergerak ke kanan.
-  const ST_TRAIN_X = 442, ST_START_X = -300, ST_END_X = 1200, ST_DESIGN_W = 247;
-  const ST_BASE_Y = 354, ST_RAIL_SLOPE = 0.125; // y alas kereta di x awal, dan kemiringan rel
+  // Kereta di Stasiun Kota. Setiap frame adalah potongan asli dari video referensi (6 frame per detik),
+  // jadi bentuk, ukuran, dan posisi di rel sama persis dengan video. ST_META = [x, y, w, h] tiap frame.
+  const ST_FPS = 6, ST_FRAMES = 87;
+  const ST_META = [
+    [443, 223, 244, 147],
+    [443, 223, 244, 147],
+    [443, 223, 244, 147],
+    [443, 223, 244, 147],
+    [443, 223, 244, 147],
+    [443, 223, 244, 147],
+    [443, 223, 244, 147],
+    [443, 223, 244, 147],
+    [443, 223, 245, 147],
+    [443, 223, 247, 146],
+    [443, 222, 248, 148],
+    [443, 221, 248, 149],
+    [443, 221, 248, 149],
+    [443, 220, 248, 151],
+    [443, 219, 248, 152],
+    [443, 218, 248, 154],
+    [443, 216, 248, 156],
+    [443, 215, 248, 158],
+    [443, 213, 248, 160],
+    [443, 211, 248, 162],
+    [443, 210, 248, 161],
+    [443, 207, 248, 162],
+    [443, 206, 248, 159],
+    [443, 206, 248, 158],
+    [443, 206, 248, 160],
+    [443, 198, 380, 188],
+    [443, 196, 392, 191],
+    [443, 193, 406, 196],
+    [443, 192, 416, 199],
+    [443, 189, 429, 203],
+    [443, 188, 439, 206],
+    [443, 185, 449, 210],
+    [443, 184, 460, 212],
+    [443, 183, 468, 214],
+    [443, 181, 476, 218],
+    [443, 180, 484, 219],
+    [443, 179, 490, 222],
+    [443, 178, 496, 223],
+    [443, 177, 503, 225],
+    [443, 176, 504, 226],
+    [443, 176, 508, 226],
+    [443, 175, 510, 228],
+    [443, 175, 512, 228],
+    [443, 175, 512, 228],
+    [443, 175, 512, 228],
+    [443, 175, 512, 228],
+    [443, 175, 511, 229],
+    [443, 175, 511, 229],
+    [443, 175, 511, 229],
+    [443, 175, 511, 229],
+    [443, 175, 511, 229],
+    [443, 175, 511, 229],
+    [443, 175, 511, 229],
+    [443, 175, 514, 229],
+    [443, 175, 512, 229],
+    [443, 175, 517, 229],
+    [443, 175, 517, 229],
+    [443, 174, 517, 230],
+    [443, 174, 517, 231],
+    [445, 174, 515, 232],
+    [449, 173, 511, 233],
+    [453, 172, 507, 235],
+    [458, 171, 502, 236],
+    [462, 170, 498, 238],
+    [468, 170, 492, 240],
+    [476, 168, 484, 242],
+    [483, 167, 477, 243],
+    [491, 166, 469, 244],
+    [500, 165, 460, 245],
+    [511, 163, 449, 245],
+    [513, 162, 447, 248],
+    [513, 163, 447, 247],
+    [513, 168, 447, 240],
+    [513, 167, 447, 243],
+    [513, 169, 447, 241],
+    [513, 173, 447, 237],
+    [513, 171, 447, 239],
+    [513, 174, 447, 236],
+    [513, 177, 447, 233],
+    [513, 180, 447, 229],
+    [513, 175, 447, 234],
+    [513, 176, 447, 233],
+    [513, 178, 447, 231],
+    [513, 179, 447, 230],
+    [777, 181, 183, 228],
+    [805, 176, 155, 233],
+    [832, 175, 128, 207]
+  ];
+  const ST_CYCLE = 20, ST_ARRIVE = 3, ST_ARRIVE_X = -280;
   const stEaseOut = s => 1 - Math.pow(1 - s, 3);
-  const stEaseIn = s => s * s;
   function drawStationTrain() {
-    const im = IMG.station_train;
-    if (!im) return;
     const k = (performance.now() / 1000) % ST_CYCLE;
-    if (k >= ST_DEPART) return; // jeda kosong sebelum kereta berikutnya
-    let x = ST_TRAIN_X, sc = 1;
-    if (k < ST_ARRIVE) {
-      x = ST_START_X + (ST_TRAIN_X - ST_START_X) * stEaseOut(k / ST_ARRIVE);
-    } else if (k >= ST_STOP_END) {
-      const s = (k - ST_STOP_END) / (ST_DEPART - ST_STOP_END);
-      x = ST_TRAIN_X + (ST_END_X - ST_TRAIN_X) * stEaseIn(s);
-      sc = 1 + 0.5 * s;
-    }
     const sx = festWidth() / 960;
-    const ds = ST_DESIGN_W / im.naturalWidth;
-    const dw = im.naturalWidth * ds * sc * sx;
-    const dh = im.naturalHeight * ds * sc;
-    const baseY = ST_BASE_Y + ST_RAIL_SLOPE * (x - ST_TRAIN_X);
-    g.drawImage(im, festLeft() + x * sx, baseY - dh, dw, dh);
+    let f, dx = 0;
+    if (k < ST_ARRIVE) {
+      // datang dari kiri: frame pertama (kereta berhenti) digeser dari luar layar
+      f = 0;
+      dx = (ST_ARRIVE_X - ST_META[0][0]) * (1 - stEaseOut(k / ST_ARRIVE));
+    } else {
+      f = Math.floor((k - ST_ARRIVE) * ST_FPS);
+      if (f >= ST_FRAMES) return; // jeda kosong sebelum kereta berikutnya
+    }
+    const im = IMG['strain_' + f];
+    if (!im) return;
+    const [x, y, w, h] = ST_META[f];
+    g.drawImage(im, festLeft() + (x + dx) * sx, y, w * sx, h);
   }
 
   function render() {

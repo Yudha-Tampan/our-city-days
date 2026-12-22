@@ -108,3 +108,8 @@
 
 ## Diperbaiki
 - Kereta di Stasiun Kota kini berjalan tepat di atas rel. Sebelumnya alas kereta terlalu rendah dan melayang di depan rel. Saat berangkat, kereta juga mengikuti kemiringan rel.
+
+# Our City Days — v81
+
+## Diperbaiki
+- Kereta di Stasiun Kota kini memakai potongan frame asli dari video referensi. Posisi, ukuran, dan alas kereta di rel sama dengan video, termasuk saat mendekat dan berangkat. Sebelumnya posisi kereta ditebak dari perkiraan sehingga tidak tepat di rel.
