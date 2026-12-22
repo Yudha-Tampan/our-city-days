@@ -176,3 +176,23 @@ test('benda padat peron: bangku dan tiang tidak bisa ditembus di kedalaman mana 
   // Batas kanan tetap di peron.
   assert.ok(Train.resolveStation(2000, 480, 2000, 480, 12).cx <= Train.PLATFORM_RIGHT_X);
 });
+
+
+test('drawPose layar lebar: badan kereta kaku, tidak direntangkan', () => {
+  for (const width of [960, 1280, 1440]) {
+    for (const s of [Train.START_S, -35, 0, 35, 70]) {
+      const p = Train.drawPose(s, width);
+      assert.ok(Math.abs(p.w / p.h - Train.SPRITE_W / Train.SPRITE_H) < 1e-9,
+        `proporsi berubah di lebar ${width} s=${s}`);
+      assert.equal(p.w, Train.pose(s).w, 'lebar sama di semua lebar layar');
+      assert.equal(p.h, Train.pose(s).h);
+    }
+  }
+  // Hidung berhenti di tepi kanan layar lebar, ekor mengikuti utuh.
+  const stop = Train.drawPose(0, 1440);
+  assert.equal(stop.noseX, 1440);
+  assert.equal(stop.x, 1440 - 517);
+  // Kedatangan jauh di layar lebar: kecil, di sisi rel garis kuning.
+  const far = Train.drawPose(Train.START_S, 1440);
+  assert.ok(far.w < 140 && far.bottomY <= 345);
+});

@@ -201,3 +201,14 @@
 
 ## Tes
 - Tes unit baru `tests/admin.test.js` (7 tes: pencocokan email admin, baca save, validasi jumlah, tambah/kurang saldo, gabung direktori user, pencarian, deteksi perubahan saldo saja). Seluruh tes lulus.
+
+# Our City Days — v89
+
+## Diperbaiki
+- Stasiun: penumpang dan pemain tidak lagi saling menembus. Badan yang tumpang tindih didorong terpisah dengan lembut (NPC bergeser lebih banyak, pemain hanya sedikit), dan urutan gambar mengikuti kedalaman kaki sehingga yang jauh selalu di belakang yang dekat, dengan skala menurut kedalaman.
+- Penumpang yang naik kereta tidak lagi teleport muncul di tengah peron pada siklus berikutnya: penumpang berikutnya masuk berjalan dari pintu masuk stasiun di kiri menuju area tunggunya. Yang turun tetap muncul dari pintu kereta dan yang menunggu tetap di peron.
+- Kereta di layar lebar tidak lagi melebar/terpisah: lebar sprite kereta tidak lagi direntangkan mengikuti lebar layar, hanya posisi hidungnya, jadi badan kereta kaku dengan proporsi tetap di semua rasio. Kedatangan juga dimulai lebih kecil dan lebih jauh di rel di balik garis kuning, bukan melayang di atas ubin peron.
+- Pengumuman stasiun (toast) dipindah lebih ke bawah supaya tidak menutupi pill HUD atas (nama lokasi/hari) di layar lebar maupun sempit.
+
+## Tes
+- Tes baru: pemisahan badan penumpang/pemain, urutan kedalaman, siklus penumpang masuk dari pintu masuk, dan proporsi kereta kaku di lebar 960/1280/1440. Seluruh 74 tes lulus.

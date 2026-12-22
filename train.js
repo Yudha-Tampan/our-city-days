@@ -31,8 +31,8 @@
   // supaya kereta muncul mungil dari kejauhan lalu membesar, bukan pop-in
   // sudah berukuran sedang di tengah layar (bug v82).
   const KEYS = [
-    [-85, 470, 345, 0.30],
-    [-60, 560, 358, 0.42],
+    [-85, 450, 340, 0.24],
+    [-60, 545, 356, 0.38],
     [-35, 680, 375, 0.58],
     [-15, 820, 392, 0.78],
     [0, 960, 405, 1.0],
@@ -81,6 +81,19 @@
   const pose = s => {
     const p = project(s), w = SPRITE_W * p.scale, h = SPRITE_H * p.scale;
     return { x: p.noseX - w, y: p.bottomY - h, w, h, scale: p.scale };
+  };
+
+  // Kotak gambar di layar selebar sceneWidth (festWidth). Latar memang
+  // direntangkan horizontal di layar lebar, tetapi sprite kereta TIDAK boleh
+  // ikut direntangkan: lebarnya tetap sebanding tingginya (badan kaku),
+  // hanya posisi hidungnya yang mengikuti skala horizontal latar. v88
+  // mengalikan lebar sprite dengan sx sehingga kereta melebar, ekornya
+  // tertinggal/terpisah dari hidung, dan kedatangan kecilnya jatuh di atas
+  // ubin peron di layar lebar.
+  const drawPose = (s, sceneWidth) => {
+    const p = project(s), sx = Math.max(960, sceneWidth || 960) / 960;
+    const w = SPRITE_W * p.scale, h = SPRITE_H * p.scale;
+    return { x: p.noseX * sx - w, y: p.bottomY - h, w, h, scale: p.scale, noseX: p.noseX * sx, bottomY: p.bottomY };
   };
 
   // Kecepatan awal saat mulai datang: tepat di kurva pengereman, jadi kereta
@@ -218,7 +231,7 @@
     SPRITE_W, SPRITE_H, KEYS,
     PLATFORM_MIN_Y, PLATFORM_MAX_Y, PLATFORM_DEFAULT_Y, PLATFORM_RIGHT_X,
     JUMP_VY, JUMP_GRAVITY, STATION_SOLIDS,
-    project, pose, createTrain, step, reset,
+    project, pose, drawPose, createTrain, step, reset,
     yellowLineY, clampPlatformY, platformScale,
     jumpVelocity, jumpGravity, jumpApex, platformLeftX, resolveStation
   };

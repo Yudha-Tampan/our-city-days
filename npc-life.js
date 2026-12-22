@@ -690,6 +690,43 @@
     }, opts, { homeX }));
   };
 
+  // Pisahkan badan-badan yang tumpang tindih (penumpang + pemain di peron).
+  // bodies: [{x, y, radiusX, radiusY, weight}] diubah di tempat. Jarak
+  // dihitung elips (lebar badan ~76px, toleransi kedalaman ~36px) supaya
+  // orang bisa lewat sedikit di depan/belakang tanpa saling menembus.
+  // weight kecil = lebih sulit digeser (pemain), weight 0 = tetap.
+  const separateBodies = (bodies, iterations) => {
+    const list = (bodies || []).filter(b => b && Number.isFinite(b.x) && Number.isFinite(b.y));
+    for (let iter = 0; iter < (iterations || 4); iter++) {
+      let any = false;
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          const rx = (a.radiusX || 38) + (b.radiusX || 38);
+          const ry = (a.radiusY || 18) + (b.radiusY || 18);
+          let dx = (b.x - a.x) / rx, dy = (b.y - a.y) / ry;
+          let d = Math.hypot(dx, dy);
+          if (d >= 1) continue;
+          any = true;
+          if (d < 1e-6) { dx = (i + j) % 2 ? 1 : -1; dy = 0.35; d = Math.hypot(dx, dy); }
+          const push = (1 - d) / d;
+          const wa = a.weight === undefined ? 1 : a.weight;
+          const wb = b.weight === undefined ? 1 : b.weight;
+          const total = wa + wb;
+          if (total <= 0) continue;
+          const pa = push * (wa / total), pb = push * (wb / total);
+          a.x -= dx * pa * rx; a.y -= dy * pa * ry;
+          b.x += dx * pb * rx; b.y += dy * pb * ry;
+        }
+      }
+      if (!any) break;
+    }
+    return list;
+  };
+
+  // Urutan gambar menurut kedalaman kaki: yang jauh (y kecil) digambar dulu.
+  const depthOrder = bodies => (bodies || []).slice().sort((a, b) => a.y - b.y);
+
   // ---- Penumpang stasiun ----
   // State machine kecil yang bereaksi ke fase kereta train.js
   // ('arriving' | 'dwell' | 'departing' | 'gone'). Koordinat scene 960x540,
@@ -755,6 +792,9 @@
       doorY: numOr(def.doorY, 438),
       exitX: numOr(def.exitX, 110),
       exitY: numOr(def.exitY, 470),
+      entranceX: numOr(def.entranceX, 85),
+      entranceY: numOr(def.entranceY, 478),
+      enterSpeed: Math.max(1, numOr(def.enterSpeed, 62)),
       trainDir: def.trainDir > 0 ? 1 : -1,
       boardSpeed: Math.max(1, numOr(def.boardSpeed, wander.speed * 1.35)),
       trainPhase: null,
@@ -830,11 +870,15 @@
     }
     // Reset siklus dicek tiap langkah, bukan cuma saat fase berubah: alighter
     // bisa sampai exit justru saat fase sudah 'gone'.
-    if ((phase === 'gone' || phase === 'arriving') && p.state === 'boarded') {
-      p.state = 'waiting'; // kereta sudah pergi: penumpang berikutnya menunggu
-      p.x = p.homeX; p.y = p.homeY;
-      p.alpha = 0;
-      syncToWander(p);
+    if (p.state === 'boarded' && p.alpha <= 0 && phase !== 'dwell') {
+      // Penumpang berikutnya TIDAK teleport ke titik tunggu (bug v88: satpam
+      // tiba-tiba muncul di tengah peron). Ia masuk berjalan dari pintu
+      // masuk stasiun di kiri-depan menuju area tunggunya.
+      p.state = 'entering';
+      p.x = p.entranceX; p.y = p.entranceY;
+      p.alpha = 1;
+      p.face = 1; p.dir = 1;
+      p.wander.stuckT = 0;
     } else if ((phase === 'gone' || phase === 'arriving') && p.state === 'left') {
       p.state = 'inTrain'; // siap turun dari kereta berikutnya
       p.x = doorX; p.y = doorY;
@@ -857,6 +901,13 @@
       } else {
         p.lookT = 0;
       }
+    } else if (p.state === 'entering') {
+      p.alpha = 1;
+      p.wander.x = p.x; p.wander.y = p.y;
+      p.wander.face = p.face; p.wander.dir = p.dir; p.wander.anim = p.anim;
+      const arrived = moveToward(p.wander, p.homeX, p.homeY, dt, env, p.enterSpeed, false);
+      syncFromWander(p);
+      if (arrived) { p.state = 'waiting'; syncToWander(p); }
     } else if (p.state === 'boarding' || p.state === 'alighting') {
       p.alpha = Math.min(1, p.alpha + fade);
       // Gerak memakai wander sebagai badan (speed/anim/stuck), tapi tanpa
@@ -905,6 +956,8 @@
     createStationPassengers,
     stepStationPassenger,
     resetStationPassenger,
-    stationPassengerVisible
+    stationPassengerVisible,
+    separateBodies,
+    depthOrder
   };
 });

@@ -111,7 +111,7 @@
       lines: ['Koridor lantai 2 sepi, enak buat santai.', 'Kamu tinggal di sini juga? Kamar kita tetanggaan, dong.'] }
   };
   const ST_PASSENGERS = NpcLife.createStationPassengers([
-    { id: 'naik', role: 'boarder', homeX: 620, minX: 560, maxX: 680, y: 430, minY: 415, maxY: 455, doorX: 720, doorY: 438, rng: Math.random },
+    { id: 'naik', role: 'boarder', homeX: 620, minX: 560, maxX: 680, y: 430, minY: 415, maxY: 455, doorX: 720, doorY: 438, entranceX: 85, entranceY: 478, rng: Math.random },
     { id: 'turun', role: 'alighter', homeX: 500, minX: 460, maxX: 540, y: 430, minY: 415, maxY: 455, doorX: 720, doorY: 438, exitX: 110, exitY: 470, rng: Math.random },
     { id: 'nunggu', role: 'waiter', homeX: 470, minX: 400, maxX: 540, y: 425, minY: 405, maxY: 460, rng: Math.random }
   ]);
@@ -2374,6 +2374,7 @@
         for (const p of ST_PASSENGERS) NpcLife.stepStationPassenger(p, dt, {
           trainPhase: stationTrain.phase, playerX: psx, playerY: stY,
           resolve: (x, y, ox, oy) => Train.resolveStation(x, y, ox, oy, 12) });
+        separateStationBodies();
       }
       if (!indoor() && !inPic()) NpcLife.stepWanderer(momW, dt, { playerX: pc });
     }
@@ -2442,6 +2443,32 @@
   // Benda padat + batas peron dihitung train.js (murni, dites di Node):
   // bangku kiri dan tiang-tiang solid di kedalaman tempat mereka berada,
   // lewat di depannya (kaki lebih dekat kamera) tetap boleh.
+  // Penumpang dan pemain tidak saling menembus: badan yang tumpang tindih
+  // didorong terpisah (NPC lebih banyak bergeser, pemain hanya sedikit),
+  // lalu masing-masing dikembalikan ke area peron yang sah.
+  function separateStationBodies() {
+    const sx = festWidth() / 960;
+    const player = { x: playerSceneX(), y: stY, radiusX: 34, radiusY: 16, weight: 0.35, isPlayer: true };
+    const bodies = [player];
+    for (const p of ST_PASSENGERS) {
+      if (!NpcLife.stationPassengerVisible(p) || p.alpha < 0.5) continue;
+      bodies.push({ x: p.x, y: p.y, radiusX: 34, radiusY: 16, weight: 1, passenger: p });
+    }
+    if (bodies.length < 2) return;
+    NpcLife.separateBodies(bodies, 5);
+    for (const b of bodies) {
+      const r = Train.resolveStation(b.x, b.y, b.x, b.y, 12);
+      if (b.isPlayer) {
+        stY = r.feetY;
+        P.x = festLeft() + r.cx * sx - P.w / 2;
+        if (P.ground) P.y = stY - P.h;
+      } else {
+        b.passenger.x = r.cx; b.passenger.y = r.feetY;
+        b.passenger.wander.x = r.cx; b.passenger.wander.y = r.feetY;
+      }
+    }
+  }
+
   function resolveStationSolids(oldX, oldStY) {
     const sx = festWidth() / 960;
     const cx = (P.x + P.w / 2 - festLeft()) / sx;
@@ -2460,8 +2487,10 @@
     const im = IMG.strain, bg = IMG.station;
     if (!im) return;
     const sx = festWidth() / 960, left = festLeft();
-    const p = Train.pose(stationTrain.s);
-    const x = left + p.x * sx, y = p.y, w = p.w * sx, h = p.h;
+    // Badan kereta kaku: lebar sprite tidak direntangkan mengikuti layar
+    // lebar, hanya posisi hidungnya (Train.drawPose).
+    const p = Train.drawPose(stationTrain.s, festWidth());
+    const x = left + p.x, y = p.y, w = p.w, h = p.h;
     // Bayangan kontak di bawah bogie supaya kereta terasa menapak di rel.
     g.save();
     g.strokeStyle = 'rgba(15,25,45,.10)';
@@ -2469,10 +2498,10 @@
     g.lineCap = 'round';
     g.beginPath();
     // Dua segmen pendek di bawah bogie saja, bukan garis panjang di peron.
-    g.moveTo(left + (p.x + 0.10 * p.w) * sx, y + 0.76 * h + 3);
-    g.lineTo(left + (p.x + 0.42 * p.w) * sx, y + 0.86 * h + 3);
-    g.moveTo(left + (p.x + 0.62 * p.w) * sx, y + 0.92 * h + 3);
-    g.lineTo(left + (p.x + 0.94 * p.w) * sx, y + 0.99 * h + 3);
+    g.moveTo(x + 0.10 * w, y + 0.76 * h + 3);
+    g.lineTo(x + 0.42 * w, y + 0.86 * h + 3);
+    g.moveTo(x + 0.62 * w, y + 0.92 * h + 3);
+    g.lineTo(x + 0.94 * w, y + 0.99 * h + 3);
     g.stroke();
     g.restore();
     // Muncul halus dari kejauhan, tidak pop-in.
@@ -2557,7 +2586,9 @@
     }
   }
   function drawStationPassengers(behindPlayer) {
-    for (const p of ST_PASSENGERS) {
+    // Urut kedalaman kaki: penumpang jauh digambar sebelum yang dekat,
+    // dan kelompok belakang/depan pemain dipisah oleh stY pemain.
+    for (const p of NpcLife.depthOrder(ST_PASSENGERS)) {
       if (!NpcLife.stationPassengerVisible(p)) continue;
       if ((p.y < stY) !== behindPlayer) continue;
       const x = sceneX(p.x);

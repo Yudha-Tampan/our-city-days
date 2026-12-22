@@ -538,13 +538,14 @@ test('boarder waits near the yellow line, looks at the arriving train, boards on
   assert.equal(p.state, 'boarded', 'sempat naik dalam dwell');
   assert.ok(Math.abs(p.x - 720) <= 3 && Math.abs(p.y - 438) <= 3, 'berakhir di pintu');
   runPassenger(p, 'departing', 1);
-  assert.equal(p.alpha, 0);
-  assert.equal(NpcLife.stationPassengerVisible(p), false);
-  runPassenger(p, 'gone', 1);
-  assert.equal(p.state, 'waiting', 'penumpang berikutnya menunggu lagi');
-  assert.ok(Math.abs(p.x - p.homeX) < 60, 'kembali di sekitar titik tunggu');
+  assert.equal(p.state, 'entering', 'penumpang berikutnya masuk dari pintu masuk, bukan teleport');
+  assert.ok(p.x < 200, 'mulai dari pintu masuk kiri, bukan titik tunggu');
   assert.equal(p.alpha, 1);
   assert.equal(NpcLife.stationPassengerVisible(p), true);
+  runPassenger(p, 'gone', 12);
+  assert.equal(p.state, 'waiting', 'sampai di area tunggu setelah berjalan masuk');
+  assert.ok(Math.abs(p.x - p.homeX) < 60, 'kembali di sekitar titik tunggu');
+  assert.equal(p.alpha, 1);
 });
 
 test('alighter appears at the door on dwell and walks to the exit', () => {
@@ -628,4 +629,28 @@ test('station passenger reset and batch creation restore initial states', () => 
   assert.equal(a.state, 'inTrain');
   assert.equal(a.alpha, 0);
   assert.equal(a.trainPhase, null);
+});
+
+
+test('separateBodies: penumpang dan pemain tidak saling menembus', () => {
+  const bodies = [
+    { x: 500, y: 440, radiusX: 34, radiusY: 16, weight: 0.35 },
+    { x: 505, y: 442, radiusX: 34, radiusY: 16, weight: 1 },
+    { x: 498, y: 438, radiusX: 34, radiusY: 16, weight: 1 }
+  ];
+  NpcLife.separateBodies(bodies, 8);
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      const dx = (bodies[j].x - bodies[i].x) / 68;
+      const dy = (bodies[j].y - bodies[i].y) / 32;
+      assert.ok(Math.hypot(dx, dy) >= 0.98, `badan ${i}/${j} masih tumpang tindih`);
+    }
+  }
+  // Pemain (weight kecil) bergeser lebih sedikit daripada NPC.
+  assert.ok(Math.abs(bodies[0].x - 500) < 40);
+});
+
+test('depthOrder: yang jauh digambar sebelum yang dekat', () => {
+  const ordered = NpcLife.depthOrder([{ y: 470 }, { y: 410 }, { y: 440 }]);
+  assert.deepEqual(ordered.map(b => b.y), [410, 440, 470]);
 });
