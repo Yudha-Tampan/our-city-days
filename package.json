@@ -2,7 +2,7 @@
   "dependencies": {
     "firebase-admin": "^14.7.0"
   },
-  "description": "Our City Days — game web + backend serverless (api/)",
+  "description": "Our City Days \u2014 game web + backend serverless (api/)",
   "engines": {
     "node": ">=22"
   },
@@ -11,5 +11,5 @@
   "scripts": {
     "test": "node --test tests/*.test.js"
   },
-  "version": "0.91.0"
+  "version": "0.92.0"
 }

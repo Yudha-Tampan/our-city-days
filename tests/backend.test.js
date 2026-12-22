@@ -274,3 +274,27 @@ test('isAdminEmail hanya email admin, tidak peka huruf besar/kecil', () => {
   assert.equal(L.isAdminEmail(''), false);
   assert.equal(L.isAdminEmail(null), false);
 });
+
+// ---------- Identitas user (v92) ----------
+
+test('mergeUsers backend: identitas Auth mengisi nama/email kosong, profil menang', () => {
+  const users = L.mergeUsers(
+    [
+      { uid: 'admin1', name: '', email: '', money: 900, level: 5, updatedAt: 200 },
+      { uid: 'b', name: 'Budi Profil', email: '', money: 100, level: 2, updatedAt: 100 }
+    ],
+    [{ uid: 'anon12345678', data: save(50, 1), updatedAt: 300 }],
+    [
+      { uid: 'admin1', name: 'Clara', email: 'yudhatampan977@gmail.com' },
+      { uid: 'b', name: 'Budi Auth', email: 'budi@x.id' }
+    ]);
+  const byUid = Object.fromEntries(users.map(u => [u.uid, u]));
+  assert.equal(byUid.admin1.name, 'Clara');
+  assert.equal(byUid.admin1.email, 'yudhatampan977@gmail.com');
+  assert.equal(byUid.admin1.hasGoogle, true);
+  assert.equal(byUid.b.name, 'Budi Profil'); // profil tidak ditimpa Auth
+  assert.equal(byUid.b.email, 'budi@x.id');  // yang kosong diisi Auth
+  assert.equal(byUid.anon12345678.hasGoogle, false);
+  assert.equal(L.displayName(byUid.anon12345678), 'User anon1234 (belum login Google)');
+  assert.equal(L.displayName(byUid.admin1), 'Clara');
+});

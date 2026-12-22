@@ -92,3 +92,48 @@ test('moneyOnlyDiff mendeteksi perubahan saldo saja', () => {
   assert.equal(Admin.moneyOnlyDiff(local, moved).onlyMoney, false);
   assert.equal(Admin.moneyOnlyDiff('rusak', local), null);
 });
+
+test('mergeUsers: identitas Auth mengisi nama/email profil yang kosong', () => {
+  // Kasus Clara: profil/save ada tapi nama/email kosong (dibuat saat anonim
+  // lalu ditautkan Google) -> identitas Auth yang dipakai, bukan "User <uid>".
+  const users = Admin.mergeUsers(
+    [{ uid: '4DhJPUezXXXX', name: '', email: '', money: 900, level: 5, updatedAt: 200 }],
+    [{ uid: '4DhJPUezXXXX', data: save(900, 5), updatedAt: 200 }],
+    [{ uid: '4DhJPUezXXXX', name: 'Clara', email: 'yudhatampan977@gmail.com' }]);
+  assert.equal(users.length, 1);
+  assert.equal(users[0].name, 'Clara');
+  assert.equal(users[0].email, 'yudhatampan977@gmail.com');
+  assert.equal(users[0].hasGoogle, true);
+  assert.equal(Admin.displayName(users[0]), 'Clara');
+});
+
+test('mergeUsers: profil menang atas Auth, Auth hanya mengisi yang kosong', () => {
+  const [u] = Admin.mergeUsers(
+    [{ uid: 'a', name: 'Nama Profil', email: '', money: 1, level: 1, updatedAt: 1 }],
+    [],
+    { a: { name: 'Nama Auth', email: 'auth@x.id' } }); // bentuk objek juga diterima
+  assert.equal(u.name, 'Nama Profil');
+  assert.equal(u.email, 'auth@x.id');
+  assert.equal(u.hasGoogle, true);
+});
+
+test('displayName: nama > email > label belum login Google', () => {
+  assert.equal(Admin.displayName({ uid: 'x', name: 'Clara', email: 'c@x.id' }), 'Clara');
+  assert.equal(Admin.displayName({ uid: 'x', name: '', email: 'c@x.id' }), 'c@x.id');
+  assert.equal(Admin.displayName({ uid: 'abcdefgh1234', name: '', email: '' }),
+    'User abcdefgh (belum login Google)');
+  const [anon] = Admin.mergeUsers([], [{ uid: 'anon12345678', data: save(10), updatedAt: 1 }]);
+  assert.equal(anon.hasGoogle, false);
+  assert.equal(Admin.displayName(anon), 'User anon1234 (belum login Google)');
+});
+
+test('preferIdentity mengisi yang kosong tanpa menimpa yang sudah ada', () => {
+  const filled = Admin.preferIdentity(
+    { uid: 'a', name: '', email: '' }, { name: 'Clara', email: 'yudhatampan977@gmail.com' });
+  assert.equal(filled.name, 'Clara');
+  assert.equal(filled.email, 'yudhatampan977@gmail.com');
+  const kept = Admin.preferIdentity(
+    { uid: 'a', name: 'Tetap', email: 'tetap@x.id' }, { name: 'Lain', email: 'lain@x.id' });
+  assert.equal(kept.name, 'Tetap');
+  assert.equal(kept.email, 'tetap@x.id');
+});

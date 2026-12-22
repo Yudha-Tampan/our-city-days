@@ -55,10 +55,50 @@
     } catch (e) { return null; }
   }
 
+  // Peta identitas dari Firebase Auth: terima array [{uid,name,email}]
+  // atau objek {uid:{name,email}}. Dipakai mengisi nama/email yang kosong
+  // di profil (mis. profil dibuat saat anonim lalu akun ditautkan Google,
+  // atau cermin profil belum sempat menulis nama/email).
+  function authIdentityMap(authIdentities) {
+    const map = new Map();
+    if (Array.isArray(authIdentities)) {
+      for (const a of authIdentities) {
+        if (a && a.uid) map.set(a.uid, { name: String(a.name || ''), email: String(a.email || '') });
+      }
+    } else if (authIdentities && typeof authIdentities === 'object') {
+      for (const uid of Object.keys(authIdentities)) {
+        const a = authIdentities[uid] || {};
+        map.set(uid, { name: String(a.name || ''), email: String(a.email || '') });
+      }
+    }
+    return map;
+  }
+
+  // Isi nama/email user yang masih kosong dari identitas lain (Auth/admin
+  // sendiri). Nilai yang sudah ada TIDAK ditimpa. Mengembalikan salinan.
+  function preferIdentity(user, identity) {
+    if (!user) return user;
+    const id = identity || {};
+    return Object.assign({}, user, {
+      name: String(user.name || id.name || ''),
+      email: String(user.email || id.email || '')
+    });
+  }
+
+  // Nama tampilan kartu user: nama profil/Auth -> email -> label jelas
+  // untuk akun lama/anonim yang belum pernah login Google.
+  function displayName(user) {
+    const u = user || {};
+    return String(u.name || '').trim() || String(u.email || '').trim() ||
+      ('User ' + String(u.uid || '').slice(0, 8) + ' (belum login Google)');
+  }
+
   // Gabungkan direktori user: profil users/{uid} + save lama saves/{uid}.
-  // Nama/email dari profil; saldo/level dari sumber yang paling baru.
+  // Prioritas identitas: nama/email profil > identitas Auth (argumen ketiga,
+  // opsional) > kosong (ditampilkan displayName sebagai belum login Google).
+  // Saldo/level dari sumber yang paling baru.
   // Hasil terurut nama -> email -> uid, tanpa duplikat.
-  function mergeUsers(profiles, saves) {
+  function mergeUsers(profiles, saves, authIdentities) {
     const byUid = new Map();
     for (const s of saves || []) {
       if (!s || !s.uid) continue;
@@ -90,6 +130,15 @@
           cur.updatedAt = pAt;
         }
       }
+    }
+    const authByUid = authIdentityMap(authIdentities);
+    for (const cur of byUid.values()) {
+      const a = authByUid.get(cur.uid);
+      if (a) {
+        if (!cur.name) cur.name = a.name;
+        if (!cur.email) cur.email = a.email;
+      }
+      cur.hasGoogle = !!cur.email;
     }
     return [...byUid.values()].sort((a, b) =>
       (a.name || a.email || a.uid).localeCompare(b.name || b.email || b.uid, 'id') ||
@@ -133,6 +182,7 @@
   return {
     MAX_DELTA, normEmail, isAdminEmail, cleanMoney, cleanLevel,
     parseSave, validateDelta, adjustMoney, applyDeltaToSave,
-    mergeUsers, filterUsers, moneyOnlyDiff
+    mergeUsers, filterUsers, moneyOnlyDiff,
+    authIdentityMap, preferIdentity, displayName
   };
 });

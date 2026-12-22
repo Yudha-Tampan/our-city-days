@@ -236,3 +236,13 @@
 
 ## Tes
 - 18 tes backend baru (validasi input, urutan leaderboard, statistik, tanggal/streak hadiah harian, kelayakan redeem, gabung user + status blokir, save segar untuk reset, kredit saldo). Seluruh 97 tes lulus.
+
+# Our City Days — v92
+
+## Diperbaiki
+- Panel admin tidak lagi menampilkan versi lama dari cache browser: semua script dan `style.css` kini dimuat dengan penanda versi (`?v=92`), dan `index.html` dikirim dengan `Cache-Control: no-cache, must-revalidate` (di `vercel.json`) supaya deploy berikutnya langsung sampai ke pemain tanpa perlu refresh paksa. Ini penyebab panel admin masih tampak seperti versi lama (tanpa statistik/pengumuman/redeem/log) padahal backend v91 sudah aktif.
+- Panel admin kini bertab: Pengguna | Statistik | Pengumuman | Redeem | Log, langsung di bawah judul panel, dengan tab Pengguna terbuka secara default. Sebelumnya semua bagian bertumpuk dalam satu scroll panjang sehingga bagian di bawah daftar pengguna sulit ditemukan. Di layar portrait sempit tab membungkus dua baris supaya kelimanya tetap terlihat; banner status backend ("Terhubung ke backend ✓" / mode langsung / "Memeriksa koneksi backend…") selalu terlihat di bawah judul tanpa scroll, dan tombol Tutup HP selalu terjangkau di bawah sementara isi tab scroll di tengah (landscape maupun portrait).
+- Kartu admin sendiri tidak lagi tampil sebagai "User <uid>": nama/email yang kosong di profil dilengkapi dari Firebase Auth oleh backend (`GET /api/admin/users` memakai Admin SDK `getUsers`, lalu di-backfill ke `users/{uid}`), dilengkapi juga saat login Google di klien, dan sesi anonim tidak lagi mengosongkan nama/email yang sudah tersimpan di profil. Akun lama/anonim yang memang belum pernah login Google kini berlabel jelas "User <uid> (belum login Google)".
+
+## Tes
+- Tes identitas baru: prioritas nama/email profil > identitas Auth > label belum login Google (`tests/admin.test.js` +4, `tests/backend.test.js` +1), dan tes struktural panel admin baru `tests/admin-ui.test.js` (6 tes: urutan/default tab, id kontrol unik di pane yang benar, banner tidak tersembunyi, layout tab/banner/footer tetap dengan isi scroll, cache-busting `?v=` seragam, header no-cache di `vercel.json`). Seluruh 108 tes lulus.

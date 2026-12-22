@@ -227,20 +227,68 @@ async function audit(db, entry) {
   await auditRef(db).set(Object.assign({}, entry, { at: entry.at || Date.now() }));
 }
 
+// Lengkapi nama/email yang kosong dari Firebase Auth (Admin SDK getUsers,
+// maks 100 uid per panggilan) lalu backfill ke users/{uid} supaya profil
+// ikut sembuh. Ini yang membuat kartu admin sendiri menampilkan nama/email
+// Google-nya walau cermin profil belum pernah menulisnya (profil dibuat
+// saat anonim, lalu akun ditautkan ke Google). Best-effort: kegagalan Auth
+// tidak boleh menggagalkan daftar user; akun anonim memang tidak punya
+// nama/email dan tetap tampil sebagai "belum login Google".
+async function enrichUserIdentities(db, users) {
+  const need = (users || []).filter(u => u && (!u.name || !u.email));
+  if (!need.length) return users;
+  const a = getApp();
+  if (!a) return users;
+  try {
+    const { getAuth } = require('firebase-admin/auth');
+    const auth = getAuth(a);
+    const byUid = new Map();
+    for (let i = 0; i < need.length; i += 100) {
+      const chunk = need.slice(i, i + 100);
+      const result = await auth.getUsers(chunk.map(u => ({ uid: u.uid })));
+      for (const rec of result.users || []) {
+        byUid.set(rec.uid, { name: rec.displayName || '', email: rec.email || '' });
+      }
+    }
+    const writes = [];
+    for (const u of users) {
+      const id = byUid.get(u.uid);
+      if (id) {
+        const patch = {};
+        if (!u.name && id.name) { u.name = id.name; patch.name = id.name; }
+        if (!u.email && id.email) { u.email = id.email; patch.email = id.email; }
+        if (Object.keys(patch).length) {
+          writes.push(db.collection('users').doc(u.uid)
+            .set(patch, { merge: true }).catch(() => { }));
+        }
+      }
+      u.hasGoogle = !!u.email;
+    }
+    await Promise.all(writes);
+  } catch (e) {
+    console.error('backend: melengkapi identitas user gagal:', e && e.message);
+  }
+  return users;
+}
+
 // Baca seluruh direktori user (profil + save) lalu gabungkan.
-async function loadAllUsers(db) {
+// opts.enrichIdentity: lengkapi nama/email kosong dari Firebase Auth
+// (dipakai panel admin; leaderboard/statistik tidak perlu).
+async function loadAllUsers(db, opts) {
   const [profilesSnap, savesSnap] = await Promise.all([
     db.collection('users').get(),
     db.collection('saves').get()
   ]);
   const profiles = profilesSnap.docs.map(d => Object.assign({ uid: d.id }, d.data()));
   const saves = savesSnap.docs.map(d => Object.assign({ uid: d.id }, d.data()));
-  return logic.mergeUsers(profiles, saves);
+  const users = logic.mergeUsers(profiles, saves);
+  if (opts && opts.enrichIdentity) await enrichUserIdentities(db, users);
+  return users;
 }
 
 module.exports = {
   ADMIN_EMAIL,
   getDb, isConfigured, verifyUser, isAdminUser,
   sendError, httpError, fail, begin, requireUser, requireAdmin,
-  parseBody, auditRef, audit, loadAllUsers
+  parseBody, auditRef, audit, loadAllUsers, enrichUserIdentities
 };

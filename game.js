@@ -1412,7 +1412,7 @@
     if (name === 'portal') renderPortal();
     if (name === 'chat') renderChat();
     if (name === 'date') renderDate(false);
-    if (name === 'admin') renderAdmin(true);
+    if (name === 'admin') { setAdminTab('pengguna'); renderAdmin(true); }
     if (name === 'rank') renderLeaderboard();
     if (name === 'reward') refreshReward();
   }
@@ -1471,6 +1471,22 @@
   let adminMode = 'unknown'; // 'backend' | 'direct' (fallback Firestore)
   let adminStats = null;
   let adminCodes = null;
+  let adminTab = 'pengguna';
+  // Tab panel admin: satu bagian per tab supaya Statistik/Pengumuman/
+  // Redeem/Log tidak terkubur di bawah daftar pengguna.
+  function setAdminTab(name) {
+    adminTab = name;
+    document.querySelectorAll('[data-admin-tab]').forEach(b => {
+      const on = b.dataset.adminTab === name;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-admin-pane]').forEach(p => {
+      p.hidden = p.dataset.adminPane !== name;
+    });
+    const sc = $('admin-scroll');
+    if (sc) sc.scrollTop = 0;
+  }
   function applyAdminState(state) {
     adminState = state || adminState;
     $('app-admin').hidden = !adminState.isAdmin;
@@ -1488,18 +1504,23 @@
     level: Math.max(1, num0(u && u.level) || 1),
     money: Math.max(0, num0(u && u.money)),
     banned: !!(u && u.banned),
+    hasGoogle: !!((u && u.hasGoogle) || (u && u.email)),
     updatedAt: num0(u && u.updatedAt)
   });
 
   function renderAdminMode() {
     const el = $('admin-mode');
+    el.hidden = false; // banner status selalu terlihat tanpa scroll
+    el.classList.toggle('is-backend', adminMode === 'backend');
+    el.classList.toggle('is-direct', adminMode === 'direct');
+    el.classList.toggle('is-checking', adminMode !== 'backend' && adminMode !== 'direct');
     if (adminMode === 'direct') {
-      el.hidden = false;
       el.textContent = 'Mode langsung (backend belum aktif) — daftar & saldo lewat Firestore. Statistik, pengumuman, kode redeem, ban, dan reset save butuh backend.';
     } else if (adminMode === 'backend') {
-      el.hidden = false;
       el.textContent = 'Terhubung ke backend ✓';
-    } else el.hidden = true;
+    } else {
+      el.textContent = 'Memeriksa koneksi backend…';
+    }
     const off = adminMode === 'direct';
     for (const id of ['ann-text', 'ann-post', 'ann-clear', 'code-new',
       'code-amount', 'code-max', 'code-create']) $(id).disabled = off;
@@ -1593,7 +1614,7 @@
     }
     const direct = adminMode === 'direct';
     list.innerHTML = users.map(u => {
-      const name = u.name || u.email || ('User ' + u.uid.slice(0, 8));
+      const name = AdminLogic.displayName(u);
       const sub = [u.email, 'Lv ' + u.level, 'UID ' + u.uid.slice(0, 8),
         u.uid === adminState.uid ? 'kamu (admin)' : ''].filter(Boolean).join(' · ');
       return '<div class="admin-user" data-uid="' + esc(u.uid) + '">' +
@@ -1618,9 +1639,20 @@
       : '');
   }
 
+  // Kartu admin sendiri tidak boleh tampil "User <uid>": lengkapi nama/
+  // email kosong dari sesi Google yang sedang login.
+  function patchSelfIdentity(users) {
+    return (users || []).map(u => u.uid === adminState.uid
+      ? Object.assign(AdminLogic.preferIdentity(u,
+          { name: adminState.name, email: adminState.email }),
+          { hasGoogle: !!(u.email || adminState.email) })
+      : u);
+  }
+
   async function renderAdmin(refresh) {
     if (!adminState.isAdmin) return;
     txt('admin-email', adminState.email || '-');
+    renderAdminMode(); // banner terlihat sejak panel dibuka
     if (!refresh) { renderAdminList(); return; }
     if (adminLoading) return;
     adminLoading = true;
@@ -1629,7 +1661,7 @@
     try {
       try {
         const data = await backendCall('GET', '/api/admin/users');
-        adminUsers = ((data && data.users) || []).map(normAdminUser).filter(u => u.uid);
+        adminUsers = patchSelfIdentity(((data && data.users) || []).map(normAdminUser).filter(u => u.uid));
         adminMode = 'backend';
         renderAdminExtras();
         renderAdminList();
@@ -1639,7 +1671,7 @@
         // Backend belum aktif: jalur lama langsung ke Firestore.
         adminMode = 'direct';
         adminStats = null; adminCodes = null;
-        adminUsers = (await window.adminApi.listUsers()).map(normAdminUser);
+        adminUsers = patchSelfIdentity((await window.adminApi.listUsers()).map(normAdminUser));
         renderAdminExtras();
         renderAdminList();
       }
@@ -1661,7 +1693,7 @@
     const amt = AdminLogic.validateDelta(Math.abs(Number(card.querySelector('.au-amt').value)));
     if (amt === null) return toast('Isi jumlah yang valid dulu (bilangan bulat, maksimal ' + rupiah(AdminLogic.MAX_DELTA) + ').');
     const delta = dir * amt;
-    const name = user.name || user.email || ('User ' + uid.slice(0, 8));
+    const name = AdminLogic.displayName(user);
     const next = AdminLogic.adjustMoney(user.money, delta);
     const ok = window.confirm((delta > 0 ? 'Tambah' : 'Kurangi') + ' saldo ' + name +
       ' sebesar ' + rupiah(amt) + '?\nSaldo: ' + rupiah(user.money) + ' → ' + rupiah(next));
@@ -1698,7 +1730,7 @@
     const user = adminUsers.find(u => u.uid === uid);
     if (!user) return;
     if (adminMode === 'direct') return toast(BACKEND_OFF_MSG);
-    const name = user.name || user.email || ('User ' + uid.slice(0, 8));
+    const name = AdminLogic.displayName(user);
     const banned = !user.banned;
     if (!window.confirm((banned ? 'Blokir ' : 'Buka blokir ') + name + '?' +
       (banned ? '\nPemain ini tidak bisa bermain & cloud save-nya dimatikan.' : ''))) return;
@@ -1721,7 +1753,7 @@
     const user = adminUsers.find(u => u.uid === uid);
     if (!user) return;
     if (adminMode === 'direct') return toast(BACKEND_OFF_MSG);
-    const name = user.name || user.email || ('User ' + uid.slice(0, 8));
+    const name = AdminLogic.displayName(user);
     if (!window.confirm('Reset save ' + name + '?\nProgres & saldo pemain ini kembali ke awal. Tindakan ini tidak bisa dibatalkan.')) return;
     const btns = card.querySelectorAll('button');
     btns.forEach(b => { b.disabled = true; });
@@ -2569,6 +2601,8 @@
   $('redeem-code').addEventListener('keydown', e => { if (e.key === 'Enter') redeemCode(); });
   $('ann-banner-close').addEventListener('click', () => { $('ann-banner').hidden = true; });
   $('admin-refresh').addEventListener('click', () => renderAdmin(true));
+  document.querySelectorAll('[data-admin-tab]').forEach(b =>
+    b.addEventListener('click', () => setAdminTab(b.dataset.adminTab)));
   $('admin-search').addEventListener('input', () => renderAdmin(false));
   $('ann-post').addEventListener('click', adminPostAnnouncement);
   $('ann-clear').addEventListener('click', adminClearAnnouncement);

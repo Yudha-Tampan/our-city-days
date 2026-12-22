@@ -149,16 +149,31 @@ async function mirrorProfile(raw, at) {
   if (!uid || !AdminLogic || banned) return;
   const parsed = AdminLogic.parseSave(raw);
   if (!parsed) return;
-  const google = currentUser && !currentUser.isAnonymous;
+  const profile = { money: parsed.money, level: parsed.level, updatedAt: at };
+  // Nama/email hanya ditulis bila login Google dan tidak kosong. Sesi
+  // anonim TIDAK boleh mengosongkan identitas yang sudah ada di profil
+  // (itu yang membuat kartu admin tampil "User <uid>").
+  if (currentUser && !currentUser.isAnonymous) {
+    if (currentUser.displayName) profile.name = currentUser.displayName;
+    if (currentUser.email) profile.email = currentUser.email;
+  }
   try {
-    await setDoc(doc(db, 'users', uid), {
-      name: google ? (currentUser.displayName || '') : '',
-      email: google ? (currentUser.email || '') : '',
-      money: parsed.money,
-      level: parsed.level,
-      updatedAt: at
-    }, { merge: true });
+    await setDoc(doc(db, 'users', uid), profile, { merge: true });
   } catch (err) { console.warn('Cermin profil user gagal.', err); }
+}
+
+// Backfill identitas Google ke users/{uid} begitu login terdeteksi, supaya
+// panel admin langsung menampilkan nama/email walau belum ada cloud save
+// baru. Hanya field identitas, best-effort.
+async function backfillIdentity(user) {
+  if (!user || user.isAnonymous) return;
+  const patch = {};
+  if (user.displayName) patch.name = user.displayName;
+  if (user.email) patch.email = user.email;
+  if (!Object.keys(patch).length) return;
+  try {
+    await setDoc(doc(db, 'users', user.uid), patch, { merge: true });
+  } catch (err) { console.warn('Backfill identitas user gagal.', err); }
 }
 
 async function push(raw) {
@@ -268,7 +283,12 @@ window.adminApi = {
     if (!profiles.length && !saves.length && firstErr) {
       throw new Error('Tidak bisa membaca data user. Pastikan firestore.rules sudah dipublish di Firebase Console (lihat ADMIN.md).');
     }
-    return AdminLogic.mergeUsers(profiles, saves);
+    // Mode langsung: identitas admin sendiri diteruskan supaya kartunya
+    // tetap menampilkan nama/email Google walau profilnya masih kosong.
+    const self = currentUser && !currentUser.isAnonymous
+      ? [{ uid: currentUser.uid, name: currentUser.displayName || '', email: currentUser.email || '' }]
+      : [];
+    return AdminLogic.mergeUsers(profiles, saves, self);
   },
   async adjustBalance(targetUid, delta) {
     if (!isAdminUser(currentUser)) throw new Error('Hanya admin yang bisa mengubah saldo.');
@@ -359,6 +379,7 @@ onAuthStateChanged(auth, async user => {
   uid = user.uid;
   paintLogin(user);
   emitAdminState();
+  backfillIdentity(user);
   startProfileListener(uid);
   // Cek blokir sebelum sinkronisasi: akun banned tidak boleh push save lokal
   // (dan tidak perlu reload-restore), game cukup menampilkan overlay blokir.

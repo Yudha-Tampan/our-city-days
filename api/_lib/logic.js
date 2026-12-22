@@ -196,10 +196,35 @@ function checkRedeemEligibility(input) {
 
 // ---------- Direktori user, leaderboard, statistik ----------
 
+// Peta identitas Firebase Auth (array [{uid,name,email}] atau objek
+// {uid:{name,email}}), sama seperti authIdentityMap di admin.js.
+function authIdentityMap(authIdentities) {
+  const map = new Map();
+  if (Array.isArray(authIdentities)) {
+    for (const a of authIdentities) {
+      if (a && a.uid) map.set(a.uid, { name: String(a.name || ''), email: String(a.email || '') });
+    }
+  } else if (authIdentities && typeof authIdentities === 'object') {
+    for (const uid of Object.keys(authIdentities)) {
+      const a = authIdentities[uid] || {};
+      map.set(uid, { name: String(a.name || ''), email: String(a.email || '') });
+    }
+  }
+  return map;
+}
+
+// Nama tampilan: nama -> email -> label akun belum login Google.
+function displayName(user) {
+  const u = user || {};
+  return String(u.name || '').trim() || String(u.email || '').trim() ||
+    ('User ' + String(u.uid || '').slice(0, 8) + ' (belum login Google)');
+}
+
 // Gabungkan profil users/{uid} + save saves/{uid} (seperti mergeUsers di
-// admin.js) ditambah flag banned dan createdAt dari profil. Nama/email dari
-// profil; saldo/level dari sumber yang paling baru.
-function mergeUsers(profiles, saves) {
+// admin.js) ditambah flag banned dan createdAt dari profil. Prioritas
+// identitas: profil > identitas Auth (argumen ketiga, opsional) > kosong.
+// Saldo/level dari sumber yang paling baru.
+function mergeUsers(profiles, saves, authIdentities) {
   const byUid = new Map();
   for (const s of saves || []) {
     if (!s || !s.uid) continue;
@@ -235,6 +260,15 @@ function mergeUsers(profiles, saves) {
         cur.updatedAt = pAt;
       }
     }
+  }
+  const authByUid = authIdentityMap(authIdentities);
+  for (const cur of byUid.values()) {
+    const a = authByUid.get(cur.uid);
+    if (a) {
+      if (!cur.name) cur.name = a.name;
+      if (!cur.email) cur.email = a.email;
+    }
+    cur.hasGoogle = !!cur.email;
   }
   return [...byUid.values()].sort((a, b) =>
     (a.name || a.email || a.uid).localeCompare(b.name || b.email || b.uid, 'id') ||
@@ -326,6 +360,7 @@ module.exports = {
   validateUid, validateReason, validateAnnouncement,
   normalizeRedeemCode, validateRedeemCreate, generateRedeemCode,
   checkRedeemEligibility,
-  mergeUsers, leaderboardEntries, computeStats,
+  mergeUsers, authIdentityMap, displayName,
+  leaderboardEntries, computeStats,
   jakartaDateKey, shiftDateKey, calcDailyReward
 };

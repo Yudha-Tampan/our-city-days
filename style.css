@@ -1475,3 +1475,45 @@ html.kb-open.kb-tight #phone-chat .bubble{line-height:12px}
 .banned-card p{margin:0;font-size:13.5px;line-height:1.6;font-weight:600;opacity:.85}
 .admin-section .admin-user{border:1px solid rgba(30,20,80,.13)}
 .admin-section .admin-search{border:1px solid rgba(30,20,80,.25);background:#fff}
+
+/* --- v92: panel admin bertab + banner status selalu terlihat --- */
+#phone-admin{gap:8px;min-height:0}
+#phone-admin .phone-bar,#phone-admin .admin-head{flex:none}
+#phone-admin .admin-mode{flex:none}
+#phone-admin .admin-mode.is-backend{background:rgba(220,255,233,.95);color:#14532d;border-color:rgba(74,222,128,.85)}
+#phone-admin .admin-mode.is-checking{background:rgba(255,255,255,.9);color:#3b2a8c;border-color:rgba(180,139,255,.7)}
+#phone-admin .admin-tabs{flex:none;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;
+  padding:2px 1px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#phone-admin .admin-tabs::-webkit-scrollbar{display:none}
+#phone-admin .admin-tab{flex:1 0 auto;padding:8px 12px;border-radius:999px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.18);color:#fff;
+  font-family:inherit;font-weight:800;font-size:12.5px;white-space:nowrap;
+  transition:background .18s ease,color .18s ease,transform .12s ease}
+#phone-admin .admin-tab:hover{background:rgba(255,255,255,.34)}
+#phone-admin .admin-tab:active{transform:scale(.96)}
+#phone-admin .admin-tab.is-active{background:#fff;color:#3b2a8c;border-color:#fff;
+  box-shadow:0 6px 16px rgba(30,10,70,.3)}
+#phone-admin .admin-tab:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#phone-admin .admin-scroll{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden}
+#phone-admin .admin-pane[hidden]{display:none}
+#phone-admin>.phone-close{flex:none}
+#phone-admin .admin-user .au-name{white-space:normal;overflow-wrap:anywhere}
+#phone-admin .admin-user .au-sub{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+@media (max-height:520px){
+  #phone-admin{gap:6px}
+  #phone-admin .admin-mode{padding:6px 10px;font-size:11px}
+  #phone-admin .admin-tab{padding:6px 10px;font-size:12px}
+  #phone-admin .admin-section{padding:9px 10px;gap:7px}
+  #phone-admin .admin-scroll{padding:7px 8px}
+  #phone-admin>.phone-close{padding:7px 14px}
+  #phone-admin .admin-refresh{padding:4px 10px}
+  #phone-admin .admin-user{padding:8px 10px}
+  #phone-admin .admin-user .au-btn,#phone-admin .admin-user .au-btn2{padding:7px 9px}
+}
+@media (max-width:520px){
+  /* Portrait sempit: tab membungkus 2 baris supaya kelimanya terlihat,
+     tidak ada yang terkubur di scroll menyamping. */
+  #phone-admin .admin-tabs{flex-wrap:wrap;overflow:visible}
+  #phone-admin .admin-tab{flex:1 1 30%;padding:8px 6px;font-size:12px}
+  #phone-admin .adm-grid{grid-template-columns:1fr 1fr}
+}
