@@ -3012,6 +3012,51 @@
     g.stroke();
   }
 
+  // Event akhir tahun (24 Des – 2 Jan WIB, lihat season.js): salju lembut
+  // + lampu gantung warna-warni di lokasi luar ruangan. Murni visual —
+  // karakter, NPC, dan gameplay tidak berubah sama sekali.
+  const SNOW = Array.from({ length: 110 }, (_, i) => ({
+    u: (i * 0.6180339887) % 1, seed: i * 37.7,
+    v: 26 + (i % 7) * 7, r: 1.4 + (i % 4) * 0.7
+  }));
+  const yearEndOn = () => typeof Season !== 'undefined' && Season.isYearEnd(new Date());
+  function drawYearEndFx() {
+    if (!yearEndOn() || !outdoorScene()) return;
+    const now = performance.now() / 1000;
+    // Lampu gantung berulang tiap 480px dunia, jadi ikut bergeser saat
+    // pemain berjalan (bukan menempel di layar).
+    const span = 480;
+    const first = Math.floor(cam / span) * span - span;
+    g.save();
+    for (let x0 = first; x0 < cam + VW + span; x0 += span) {
+      const bulbs = Season.lightString(x0, span, 13, 30);
+      g.strokeStyle = 'rgba(40,36,60,.55)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(bulbs[0].x, bulbs[0].y - 7);
+      g.quadraticCurveTo(x0 + span / 2, 26 + 30 * 2 - 7, bulbs[bulbs.length - 1].x, bulbs[bulbs.length - 1].y - 7);
+      g.stroke();
+      for (const b of bulbs) {
+        const tw = 0.72 + 0.28 * Math.sin(now * 2.4 + b.phase);
+        g.globalAlpha = 0.30 * tw;
+        g.fillStyle = b.color;
+        g.beginPath(); g.arc(b.x, b.y, 9, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = tw;
+        g.beginPath(); g.arc(b.x, b.y, 3.6, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+    // Salju: jatuh pelan sambil bergoyang, posisi dihitung dari waktu
+    // (tanpa state) supaya tidak mengganggu loop cuaca yang sudah ada.
+    g.fillStyle = 'rgba(255,255,255,.92)';
+    for (const f of SNOW) {
+      const y = ((f.seed + now * f.v) % (H + 24)) - 12;
+      const x = cam + f.u * VW + Math.sin(now * 0.9 + f.seed) * 14;
+      g.beginPath(); g.arc(x, y, f.r, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
   function drawImg(key, s, cx, fy, face, bob, lean, breathe, tint) {
     const im = IMG[key];
     if (!im) return;
@@ -3283,6 +3328,7 @@
       for (const p of petals) { g.beginPath(); g.ellipse(p.x % W, p.y, 4, 2.5, p.y / 40, 0, Math.PI * 2); g.fill(); }
     }
     drawWeatherFx();
+    drawYearEndFx();
   }
 
   const WX_LABEL = { cerah: 'Cerah', berawan: 'Berawan', hujan: 'Hujan' };

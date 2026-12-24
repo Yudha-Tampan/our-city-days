@@ -270,3 +270,13 @@
 
 ## Tes
 - Tes baru `tests/admin-panel.test.js` (13 tes: state machine panel di `admin-panel-logic.js` — email admin selalu fetch, belum ready menunggu, bukan admin login-needed; outcome sukses/503/network/timeout/401/403/500 selalu berakhir di state akhir bukan "checking"; reload saat identitas auth berubah; retry token segar hanya sekali untuk 401; pemeriksaan struktural game.js/firebase.js/index.html). Seluruh 132 tes lulus.
+
+# Our City Days — v95
+
+## Ditambahkan
+- Event akhir tahun (24 Desember – 2 Januari waktu Asia/Jakarta): salju lembut turun dan lampu gantung warna-warni berkelip di lokasi luar ruangan (jalan utama, festival sekolah, festival pantai, pantai). Di luar tanggal itu dan di dalam ruangan game tampil seperti biasa. Murni visual — karakter, NPC, dan gameplay tidak berubah.
+- Modul murni `season.js` (jendela tanggal event + geometri lampu gantung) supaya aturannya bisa dites di Node.
+- Cache-busting dinaikkan ke `?v=95` untuk semua script dan `style.css`.
+
+## Tes
+- Tes baru `tests/season.test.js` (4 tes: batas tanggal event waktu Jakarta termasuk pergantian tahun, lengkung lampu gantung, salju/lampu hanya saat event di luar ruangan, `season.js` dimuat sebelum `game.js` dengan cache-busting seragam).
